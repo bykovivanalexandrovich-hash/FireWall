@@ -3,126 +3,171 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>FireWall — мессенджер</title>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
+<title>FireWall</title>
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<script src="firebase-config.js"></script>
 <style>
-:root{
-  --bg:#150d0b;--panel:#1f1411;--panel2:#2a1a15;--line:#3a241c;
-  --text:#fff1e6;--muted:#b08f80;
-  --red:#e8321f;--orange:#ff7a1a;--yellow:#ffc928;
-  --fire:linear-gradient(135deg,var(--red),var(--orange) 55%,var(--yellow));
-  --them:#2a1a15;--meOn:#1a0a05;
-  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
-  color-scheme:dark;
-}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
-  --bg:#fff6ee;--panel:#ffffff;--panel2:#ffe9d6;--line:#f3d3b8;--text:#2b140c;--muted:#8a6252;--them:#ffe9d6;--meOn:#fff;color-scheme:light}}
-:root[data-theme="dark"]{--bg:#150d0b}
-html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+:root{--ink:#444;--tile:#857a78;--o:#ff7a1a;--y:#ffb000;--r:#e8321f;--text:#2b140c;--fire:linear-gradient(135deg,#e8321f,#ff7a1a 55%,#ffc928);color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0}
-body{height:100%;background:var(--bg);color:var(--text);font:500 15px/1.45 Manrope,system-ui,sans-serif;overflow:hidden}
+html,body{height:100%}
+body{background:#fff;color:var(--text);font:500 15px/1.4 Manrope,system-ui,sans-serif;overflow:hidden}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
-button:focus-visible,input:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
-.app{height:100%;display:grid;grid-template-columns:340px 1fr;max-width:1100px;margin:0 auto}
-.side{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.brand{display:flex;align-items:center;gap:10px;padding:16px 18px}
-.logo{width:34px;height:34px;border-radius:10px;background:var(--fire);display:grid;place-items:center;font-size:19px}
-.brand h1{font:800 20px Unbounded,system-ui,sans-serif;letter-spacing:-.02em;background:var(--fire);-webkit-background-clip:text;background-clip:text;color:transparent}
-.list{overflow-y:auto;flex:1}
-.chat{display:flex;gap:12px;align-items:center;padding:12px 18px;width:100%;text-align:left;border-left:3px solid transparent}
-.chat:hover{background:var(--panel2)}
-.chat.on{background:var(--panel2);border-left-color:var(--orange)}
-.ava{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:700 17px Unbounded,sans-serif;color:var(--meOn)}
-.ci{flex:1;min-width:0}
-.ci b{display:block;font-weight:700}
-.ci span{display:block;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.badge{background:var(--fire);color:var(--meOn);font-weight:800;font-size:12px;min-width:22px;height:22px;border-radius:11px;display:grid;place-items:center;padding:0 6px}
-.main{display:flex;flex-direction:column;min-height:0;min-width:0}
-.head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
-.back{display:none;font-size:22px;padding:4px 8px}
-.head .ci span{font-size:12px}
-.burn{margin-left:auto;display:flex;align-items:center;gap:6px;padding:8px 12px;border-radius:20px;border:1px solid var(--line);color:var(--muted);font-weight:700;font-size:13px}
-.burn[aria-pressed="true"]{background:var(--fire);color:var(--meOn);border-color:transparent}
-.msgs{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:8px}
-.m{max-width:min(78%,460px);padding:9px 13px;border-radius:18px;background:var(--them);border-bottom-left-radius:5px;word-wrap:break-word}
-.m.me{align-self:flex-end;background:var(--fire);color:var(--meOn);border-bottom-left-radius:18px;border-bottom-right-radius:5px;font-weight:700}
-.m small{display:block;font-size:11px;opacity:.65;margin-top:2px;text-align:right}
-.m.fl::after{content:"🔥";margin-left:6px}
-.m.burning{animation:burn .9s forwards}
-@keyframes burn{0%{filter:none;opacity:1;transform:none}40%{filter:brightness(1.6) saturate(2) drop-shadow(0 0 10px var(--yellow));transform:scale(1.03)}100%{filter:brightness(.2) blur(5px);opacity:0;transform:translateY(-14px) scale(.9)}}
-.typing{align-self:flex-start;color:var(--muted);font-size:13px;padding-left:6px}
-.empty{margin:auto;text-align:center;color:var(--muted);max-width:260px}
-.empty .logo{width:64px;height:64px;font-size:34px;margin:0 auto 14px;border-radius:20px}
-.bar{display:flex;gap:10px;padding:12px 14px;border-top:1px solid var(--line);background:var(--panel)}
-.bar input{flex:1;min-width:0;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:12px 16px;border-radius:24px;font:inherit}
-.send{width:46px;height:46px;border-radius:50%;background:var(--fire);color:var(--meOn);font-size:20px;font-weight:800}
-@media (max-width:720px){
-  .app{grid-template-columns:1fr}
-  .side{border:0}
-  .main{display:none}
-  .app.open .side{display:none}
-  .app.open .main{display:flex}
-  .back{display:block}
-}
-@media (prefers-reduced-motion:reduce){.m.burning{animation-duration:.01s}}
+button:focus-visible,input:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.app{max-width:480px;height:100%;margin:0 auto;position:relative;padding-top:26px}
+.gw{margin:0 18px}
+.pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border:5px solid var(--ink);border-radius:36px;background:var(--ink)}
+.pages::-webkit-scrollbar{display:none}
+.page{flex:none;width:100%;scroll-snap-align:start;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--ink)}
+.tile{background:var(--tile);aspect-ratio:1.1;display:grid;place-items:center;position:relative;padding:0}
+button.tile:active{background:#9a8e8c}
+.tile svg{width:60%;margin-bottom:9px}
+.tile i{position:absolute;bottom:3px;left:0;right:0;text-align:center;font:700 10px/1.1 Manrope,sans-serif;font-style:normal;color:#fff;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dots{width:fit-content;margin:16px auto 0;background:#777;border:4px solid var(--ink);border-radius:20px;padding:6px 12px;display:flex;gap:12px;align-items:center}
+.dots b{width:8px;height:8px;border-radius:50%;background:#444}
+.dots b.on{width:22px;border-radius:5px;background:#000}
+.plus{display:grid;place-items:center;margin:26px 0 0 24px;width:66px;height:66px;border-radius:16px;border:6px solid var(--ink);background:var(--y)}
+.dock{position:absolute;left:0;bottom:0;display:flex;gap:4px;background:#000;border-radius:0 30px 0 30px;overflow:hidden;padding-bottom:env(safe-area-inset-bottom,0px)}
+.dock button{width:104px;height:104px;background:#2b2b2b;display:grid;place-items:center;position:relative;font-size:56px;color:#555;line-height:1}
+.dock svg{width:70px}
+.dock span{position:absolute;bottom:4px;left:0;right:0;font:800 14px Manrope,sans-serif;color:var(--o);text-align:center}
+.mark{position:absolute;right:16px;bottom:26px;font:400 38px "Permanent Marker",cursive;color:var(--o);transform:rotate(-2deg);pointer-events:none}
+.ov,.gate{position:fixed;inset:0;background:#fff;z-index:5;display:none;flex-direction:column;max-width:480px;margin:0 auto}
+.ov.on,.gate.on{display:flex}
+.oh{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:4px solid var(--ink);font-weight:800;font-size:17px}
+.oh .av svg{width:40px;display:block}
+.bk{font-size:34px;line-height:1;padding:0 10px 4px}
+.msgs{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:78%;padding:8px 12px;border-radius:16px;background:#e9e3e1;border-bottom-left-radius:4px;word-wrap:break-word;white-space:pre-wrap}
+.m.me{align-self:flex-end;background:var(--fire);font-weight:700;border-radius:16px 16px 4px 16px}
+.m small{display:block;font-size:10px;opacity:.6;text-align:right}
+.send{display:flex;gap:10px;padding:10px 12px;border-top:4px solid var(--ink)}
+input{flex:1;min-width:0;border:4px solid var(--ink);border-radius:22px;padding:11px 16px;font:inherit;background:#fff;color:var(--text)}
+.send button{width:48px;height:48px;border-radius:50%;background:var(--fire);font-size:20px;font-weight:800}
+.body{padding:22px;display:flex;flex-direction:column;gap:14px}
+.btn{background:var(--fire);border-radius:22px;padding:13px;font-weight:800;border:4px solid var(--ink)}
+.btn.g{background:#e9e3e1}
+.note{color:#7a625a;font-size:14px}
+.gate{justify-content:center;padding:28px;gap:14px}
+.gate h1{font:400 52px "Permanent Marker",cursive;color:var(--o);transform:rotate(-2deg)}
+.big svg{width:120px}
 </style>
 </head>
 <body>
-<div class="app" id="app">
-  <aside class="side">
-    <div class="brand"><div class="logo">🔥</div><h1>FireWall</h1></div>
-    <div class="list" id="list"></div>
-  </aside>
-  <section class="main" id="main"></section>
+<div class="app">
+  <div class="gw"><div class="pages" id="pages"></div></div>
+  <div class="dots" id="dots"></div>
+  <button class="plus" id="plus" aria-label="Добавить друга"><svg viewBox="0 0 40 40" width="38" height="38"><path d="M20 6v28M6 20h28" stroke="#6a1bff" stroke-width="7" stroke-linecap="round"/></svg></button>
+  <div class="dock"><button id="me" aria-label="Профиль"></button><button id="cog" aria-label="Настройки">⚙</button></div>
+  <div class="mark">FireWall</div>
 </div>
+<div class="ov" id="ov"></div>
+<div class="gate" id="gate"></div>
 <script>
-var chats=[
- {id:1,name:"Артём",c:"#ff7a1a",st:"в сети",unread:2,msgs:[{t:"Ты видел новый релиз?",me:0,time:"18:02"},{t:"Там наконец починили уведомления",me:0,time:"18:03"}],r:["Ха, согласен","Давай созвонимся вечером","Отправил тебе файлы"]},
- {id:2,name:"Лера",c:"#ffc928",st:"была 10 минут назад",unread:0,msgs:[{t:"Договорились, в субботу в 12",me:1,time:"17:40"},{t:"Класс, буду вовремя 🔥",me:0,time:"17:41"}],r:["Ок!","Напомню за день","Ты куда пойдёшь потом?"]},
- {id:3,name:"Команда «Искра»",c:"#e8321f",st:"5 участников",unread:1,msgs:[{t:"Дедлайн сдвинули на пятницу",me:0,time:"16:15"}],r:["Принято","Я беру дизайн","Кто проверит сборку?"]},
- {id:4,name:"Мама",c:"#ff9a3c",st:"в сети",unread:0,msgs:[{t:"Не забудь поесть",me:0,time:"12:30"}],r:["Позвони, когда будешь дома","Целую","Тепло оденься"]}
-];
-var cur=null,burn=false;
-function $(i){return document.getElementById(i)}
-function esc(s){var d=document.createElement("div");d.textContent=s;return d.innerHTML}
-function now(){var d=new Date();return d.getHours()+":"+("0"+d.getMinutes()).slice(-2)}
-function last(c){var m=c.msgs[c.msgs.length-1];return m?(m.me?"Вы: ":"")+m.t:"Нет сообщений"}
-function renderList(){
-  $("list").innerHTML=chats.map(function(c){
-    return '<button class="chat'+(cur&&cur.id===c.id?" on":"")+'" data-id="'+c.id+'"><div class="ava" style="background:'+c.c+'">'+esc(c.name[0])+'</div><div class="ci"><b>'+esc(c.name)+'</b><span>'+esc(last(c))+'</span></div>'+(c.unread?'<div class="badge">'+c.unread+'</div>':"")+'</button>';
-  }).join("");
-  Array.prototype.forEach.call($("list").children,function(b){b.onclick=function(){open(+b.dataset.id)}});
+var $=function(i){return document.getElementById(i)};
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+var AV='<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#c4c4c4" stroke="#5a5a5a" stroke-width="9"/><circle cx="50" cy="38" r="8" fill="#000"/><path d="M35 76c0-16 5-26 15-26s15 10 15 26z" fill="#000"/></svg>';
+var Cfg=window.FB_CONFIG||{};
+var ok=!!(Cfg.apiKey&&Cfg.databaseURL&&Cfg.apiKey.indexOf("ВСТАВЬТЕ")<0&&Cfg.databaseURL.indexOf("ВСТАВЬТЕ")<0);
+var DB=ok?Cfg.databaseURL.replace(/\/$/,""):"",KEY=Cfg.apiKey;
+var S=null;try{S=JSON.parse(localStorage.getItem("fw"))}catch(e){}
+var tok=null,exp=0,contacts={},csig="",cur=null,timer=null,seen="";
+function clean(s){return String(s).toLowerCase().replace(/[^a-zа-яё0-9_]/g,"").slice(0,20)}
+async function j(u,o){var r=await fetch(u,o);var d=null;try{d=await r.json()}catch(e){}if(!r.ok)throw{status:r.status,d:d};return d}
+async function refresh(){var d=await j("https://securetoken.googleapis.com/v1/token?key="+KEY,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"grant_type=refresh_token&refresh_token="+encodeURIComponent(S.refresh)});tok=d.id_token;exp=Date.now()+(+d.expires_in-120)*1000}
+async function api(m,p,b,q){if(!tok||Date.now()>exp)await refresh();return j(DB+"/"+p+".json?auth="+tok+(q||""),{method:m,body:b===undefined?undefined:JSON.stringify(b)})}
+
+/* главный экран */
+function home(){
+  var ids=Object.keys(contacts).sort(function(a,b){return contacts[a].name.localeCompare(contacts[b].name)});
+  var n=Math.max(1,Math.ceil(ids.length/20)),h="";
+  for(var p=0;p<n;p++){h+='<div class="page">';for(var k=0;k<20;k++){var id=ids[p*20+k];h+=id?'<button class="tile" data-u="'+id+'" aria-label="'+esc(contacts[id].name)+'">'+AV+'<i>'+esc(contacts[id].name)+'</i></button>':'<div class="tile"></div>'}h+='</div>'}
+  $("pages").innerHTML=h;dots();
+  Array.prototype.forEach.call(document.querySelectorAll("button.tile"),function(b){b.onclick=function(){openChat(b.dataset.u)}});
 }
-function msgHtml(m,i){return '<div class="m'+(m.me?" me":"")+(m.burn?" fl":"")+'" data-i="'+i+'">'+esc(m.t)+'<small>'+m.time+'</small></div>'}
-function open(id){
-  cur=chats.filter(function(c){return c.id===id})[0];cur.unread=0;
-  $("app").classList.add("open");
-  $("main").innerHTML='<div class="head"><button class="back" id="back" aria-label="Назад">‹</button><div class="ava" style="background:'+cur.c+'">'+esc(cur.name[0])+'</div><div class="ci"><b>'+esc(cur.name)+'</b><span>'+esc(cur.st)+'</span></div><button class="burn" id="burn" aria-pressed="'+burn+'">🔥 Сгорающие</button></div><div class="msgs" id="msgs"></div><div class="bar"><input id="inp" placeholder="Сообщение" autocomplete="off"><button class="send" id="send" aria-label="Отправить">➤</button></div>';
-  $("msgs").innerHTML=cur.msgs.map(msgHtml).join("");
-  scroll();renderList();
-  $("back").onclick=function(){cur=null;$("app").classList.remove("open");$("main").innerHTML=emptyHtml();renderList()};
-  $("burn").onclick=function(){burn=!burn;this.setAttribute("aria-pressed",burn)};
-  $("send").onclick=send;
-  $("inp").onkeydown=function(e){if(e.key==="Enter")send()};
+function dots(){var P=$("pages"),n=P.children.length,i=Math.round(P.scrollLeft/(P.clientWidth||1)),h="";for(var k=0;k<n;k++)h+='<b'+(k===i?' class="on"':'')+'></b>';$("dots").innerHTML=h}
+$("pages").addEventListener("scroll",dots);
+async function loadContacts(){try{var d=await api("GET","users/"+S.uid+"/contacts")||{};var s=JSON.stringify(d);if(s!==csig){csig=s;contacts=d;home()}}catch(e){}}
+
+/* окна */
+function ov(h){$("ov").innerHTML=h;$("ov").classList.add("on");history.pushState(null,"")}
+function closeOv(){stopChat();$("ov").classList.remove("on");$("ov").innerHTML=""}
+window.onpopstate=closeOv;
+function back(){history.back()}
+function head(t){return '<div class="oh"><button class="bk" onclick="back()" aria-label="Назад">‹</button><b>'+t+'</b></div>'}
+
+/* чат */
+function cid(){return [S.uid,cur].sort().join("_")}
+function openChat(u){
+  cur=u;seen="";
+  ov('<div class="oh"><button class="bk" onclick="back()" aria-label="Назад">‹</button><span class="av">'+AV+'</span><b>'+esc(contacts[u].name)+'</b></div><div class="msgs" id="msgs"></div><div class="send"><input id="inp" placeholder="Сообщение" autocomplete="off"><button id="go" aria-label="Отправить">➤</button></div>');
+  $("go").onclick=sendMsg;$("inp").onkeydown=function(e){if(e.key==="Enter")sendMsg()};
+  poll();
 }
-function scroll(){var m=$("msgs");if(m)m.scrollTop=m.scrollHeight}
-function add(c,m){
-  c.msgs.push(m);
-  if(cur&&cur.id===c.id){var el=document.createElement("div");el.innerHTML=msgHtml(m,c.msgs.length-1);el=el.firstChild;$("msgs").appendChild(el);scroll();
-    if(m.burn){setTimeout(function(){el.classList.add("burning");setTimeout(function(){el.remove();var k=c.msgs.indexOf(m);if(k>-1)c.msgs.splice(k,1);renderList()},900)},8000)}}
-  else if(!m.me){c.unread++}
-  renderList();
+function stopChat(){cur=null;clearTimeout(timer)}
+function tm(t){var d=new Date(t);return d.getHours()+":"+("0"+d.getMinutes()).slice(-2)}
+async function poll(){
+  if(!cur)return;var c=cur;
+  try{
+    var d=await api("GET","chats/"+cid()+"/m",undefined,"&orderBy="+encodeURIComponent('"$key"')+"&limitToLast=100");
+    if(cur===c){var ks=d?Object.keys(d).sort():[],sig=ks.join(",");
+      if(sig!==seen){seen=sig;var m=$("msgs");
+        m.innerHTML=ks.map(function(k){var x=d[k];return '<div class="m'+(x.f===S.uid?' me':'')+'">'+esc(x.t)+'<small>'+tm(x.ts)+'</small></div>'}).join("");
+        m.scrollTop=m.scrollHeight}}
+  }catch(e){}
+  clearTimeout(timer);if(cur===c)timer=setTimeout(poll,1500);
 }
-function send(){
-  var v=$("inp").value.trim();if(!v)return;
-  var c=cur;$("inp").value="";
-  add(c,{t:v,me:1,time:now(),burn:burn});
-  var ty=document.createElement("div");ty.className="typing";ty.textContent=c.name+" печатает…";
-  setTimeout(function(){if(cur&&cur.id===c.id){$("msgs").appendChild(ty);scroll()}},500);
-  setTimeout(function(){ty.remove();add(c,{t:c.r[Math.floor(Math.random()*c.r.length)],me:0,time:now()})},1800);
+async function sendMsg(){
+  var i=$("inp"),t=i.value.trim();if(!t)return;i.value="";
+  try{await api("POST","chats/"+cid()+"/m",{f:S.uid,t:t,ts:Date.now()});seen="";poll()}catch(e){i.value=t}
 }
-function emptyHtml(){return '<div class="empty"><div class="logo">🔥</div><b>Выберите чат</b><p>Включите «Сгорающие», и сообщения исчезнут через 8 секунд.</p></div>'}
-$("main").innerHTML=emptyHtml();renderList();
+
+/* добавить друга */
+function msg(t){var e=$("msg");if(e)e.textContent=t}
+$("plus").onclick=function(){
+  ov(head("Добавить друга")+'<div class="body"><p>Введите ник друга. Ник можно узнать у него в разделе «YOU».</p><input id="nk" placeholder="ник" autocomplete="off" autocapitalize="none"><button class="btn" id="ad">Добавить</button><p class="note" id="msg"></p></div>');
+  $("ad").onclick=addContact;
+};
+async function addContact(){
+  var n=clean($("nk").value);if(!n)return;msg("Ищем…");
+  try{
+    var u=await api("GET","names/"+encodeURIComponent(n));
+    if(!u)return msg("Такого ника нет");
+    if(u===S.uid)return msg("Это ваш ник");
+    await api("PUT","users/"+S.uid+"/contacts/"+u,{name:n});
+    await api("PUT","users/"+u+"/contacts/"+S.uid,{name:S.nick});
+    await loadContacts();back();
+  }catch(e){msg("Не получилось. Проверьте интернет и правила базы")}
+}
+
+/* профиль и настройки */
+$("me").onclick=function(){ov(head("Вы")+'<div class="body" style="align-items:center;text-align:center"><div class="big">'+AV+'</div><b style="font-size:22px">'+esc(S.nick)+'</b><p class="note">Назовите этот ник друзьям. Они добавят вас кнопкой «+», и вы сможете переписываться.</p></div>')};
+$("cog").onclick=function(){ov(head("Настройки")+'<div class="body"><p class="note">FireWall 1.0. Сообщения хранятся в вашей базе Firebase.</p><button class="btn g" id="out">Выйти из профиля</button><p class="note">После выхода вернуть этот ник на этом телефоне нельзя. Придётся создать новый.</p></div>');$("out").onclick=function(){try{localStorage.removeItem("fw")}catch(e){}location.reload()}};
+
+/* вход */
+function gate(h){$("gate").innerHTML=h;$("gate").classList.add("on")}
+function gmsg(t){$("gm").textContent=t}
+function login(){
+  gate('<h1>FireWall</h1><p>Придумайте ник. По нему друзья найдут вас.</p><input id="rn" placeholder="ник (3–20 символов)" autocomplete="off" autocapitalize="none"><button class="btn" id="rb">Создать профиль</button><p class="note" id="gm"></p>');
+  $("rb").onclick=reg;
+}
+async function reg(){
+  var n=clean($("rn").value);if(n.length<3)return gmsg("Минимум 3 символа: буквы, цифры, _");
+  gmsg("Создаём профиль…");
+  try{
+    var d=await j("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key="+KEY,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({returnSecureToken:true})});
+    tok=d.idToken;exp=Date.now()+(+d.expiresIn-120)*1000;S={uid:d.localId,refresh:d.refreshToken,nick:n};
+    try{await api("PUT","names/"+encodeURIComponent(n),S.uid)}catch(e){S=null;return gmsg("Этот ник занят, выберите другой")}
+    await api("PUT","users/"+S.uid+"/name",n);
+    localStorage.setItem("fw",JSON.stringify(S));boot();
+  }catch(e){S=null;gmsg("Не удалось подключиться. Проверьте интернет и настройки Firebase")}
+}
+function boot(){
+  $("gate").classList.remove("on");$("me").innerHTML=AV+'<span>YOU</span>';
+  home();loadContacts();setInterval(loadContacts,5000);
+}
+if(!ok){gate('<h1>FireWall</h1><p>Приложение ещё не подключено к базе. Откройте файл <b>firebase-config.js</b> и вставьте данные из Firebase.</p>')}
+else if(!S){$("me").innerHTML=AV+'<span>YOU</span>';home();login()}
+else boot();
 </script>
 </body>
 </html>
