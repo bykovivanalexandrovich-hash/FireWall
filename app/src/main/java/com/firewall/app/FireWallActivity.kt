@@ -278,7 +278,7 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 fun Head(t: String, onBack: () -> Unit, ava: Boolean = false) {
     Column {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", fontSize = 38.sp, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
+            Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
             if (ava) { Ava(Modifier.width(40.dp)); Spacer(Modifier.width(10.dp)) }
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt)
         }
