@@ -87,6 +87,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 
 val OR = Color(0xFFFF7A1A)
 val YEL = Color(0xFFFFB000)
@@ -106,7 +112,7 @@ object NS { var s by mutableStateOf(1) }
 fun netOk() { if (NS.s == 1 || NS.s == 3) NS.s = 2 }
 fun netFail() { NS.s = 3 }
 
-data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long)
+data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "")
 
 class HttpErr(val code: Int, val body: String) : Exception("HTTP $code")
 
@@ -194,20 +200,38 @@ object Net {
         return null
     }
 
+    fun groups(): Map<String, String> {
+        val r = api("GET", "users/$uid/groups")
+        if (r.trim() == "null") return emptyMap()
+        val o = JSONObject(r)
+        return o.keys().asSequence().associateWith { o.getJSONObject(it).getString("name") }
+    }
+
+    fun createGroup(name: String, members: List<String>) {
+        val all = (members + uid).distinct()
+        val mem = JSONObject()
+        all.forEach { mem.put(it, true) }
+        val body = JSONObject().put("info", JSONObject().put("name", name).put("owner", uid)).put("members", mem).toString()
+        val gid = JSONObject(api("POST", "groups", body)).getString("name")
+        all.forEach { api("PUT", "users/$it/groups/$gid", JSONObject().put("name", name).toString()) }
+    }
+
+    private fun mpath(peer: String) = if (peer.startsWith("g:")) "groups/${peer.substring(2)}/m" else "chats/${cid(peer)}/m"
+
     private fun cid(peer: String) = listOf(uid, peer).sorted().joinToString("_")
 
     fun chat(peer: String): List<Msg> {
-        val r = api("GET", "chats/${cid(peer)}/m", null, "&orderBy=" + enc("\"\$key\"") + "&limitToLast=100")
+        val r = api("GET", mpath(peer), null, "&orderBy=" + enc("\"\$key\"") + "&limitToLast=100")
         if (r.trim() == "null") return emptyList()
         val o = JSONObject(r)
         return o.keys().asSequence().sorted().map {
             val x = o.getJSONObject(it)
-            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"))
+            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"))
         }.toList()
     }
 
     fun send(peer: String, t: String) {
-        api("POST", "chats/${cid(peer)}/m", JSONObject().put("f", uid).put("t", t).put("ts", System.currentTimeMillis()).toString())
+        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", t).put("ts", System.currentTimeMillis()).toString())
     }
 }
 
@@ -241,19 +265,22 @@ fun Modifier.press(onClick: () -> Unit): Modifier = composed {
 }
 
 @Composable
-fun Ava(m: Modifier) {
+fun Ava(m: Modifier, group: Boolean = false) {
     Canvas(m.aspectRatio(1f)) {
         val s = size.width / 100f
         drawCircle(Color(0xFFC4C4C4), 45 * s, center)
         drawCircle(Color(0xFF5A5A5A), 45 * s, center, style = Stroke(9 * s))
-        drawCircle(Color.Black, 8 * s, Offset(50 * s, 38 * s))
-        val p = Path().apply {
-            moveTo(35 * s, 76 * s)
-            cubicTo(35 * s, 60 * s, 40 * s, 50 * s, 50 * s, 50 * s)
-            cubicTo(60 * s, 50 * s, 65 * s, 60 * s, 65 * s, 76 * s)
-            close()
+        fun person(cx: Float, cy: Float, k: Float) {
+            drawCircle(Color.Black, 8 * s * k, Offset(cx * s, (cy - 12 * k) * s))
+            val p = Path().apply {
+                moveTo((cx - 15 * k) * s, (cy + 26 * k) * s)
+                cubicTo((cx - 15 * k) * s, (cy + 10 * k) * s, (cx - 10 * k) * s, cy * s, cx * s, cy * s)
+                cubicTo((cx + 10 * k) * s, cy * s, (cx + 15 * k) * s, (cy + 10 * k) * s, (cx + 15 * k) * s, (cy + 26 * k) * s)
+                close()
+            }
+            drawPath(p, Color.Black)
         }
-        drawPath(p, Color.Black)
+        if (group) { person(35f, 52f, 0.8f); person(65f, 52f, 0.8f) } else person(50f, 50f, 1f)
     }
 }
 
@@ -275,11 +302,11 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false) {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false) {
     Column {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
-            if (ava) { Ava(Modifier.width(40.dp)); Spacer(Modifier.width(10.dp)) }
+            if (ava) { Ava(Modifier.width(40.dp), group); Spacer(Modifier.width(10.dp)) }
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt)
         }
         Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
@@ -358,23 +385,25 @@ fun Login(onDone: () -> Unit) {
 @Composable
 fun Main(sp: SharedPreferences) {
     var contacts by remember { mutableStateOf(mapOf<String, String>()) }
+    var groups by remember { mutableStateOf(mapOf<String, String>()) }
     var chat by remember { mutableStateOf<String?>(null) }
     var shownChat by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<String?>(null) }
     var shownSheet by remember { mutableStateOf("") }
+    val names = contacts + groups.mapKeys { "g:" + it.key }
     val sc = rememberCoroutineScope()
-    fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
+    fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; groups = withContext(Dispatchers.IO) { Net.groups() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
     LaunchedEffect(Unit) { while (true) { refresh(); delay(5000) } }
     LaunchedEffect(NS.s) { if (NS.s == 2) { delay(1300); if (NS.s == 2) NS.s = 0 } }
     BackHandler(chat != null || sheet != null) { if (chat != null) chat = null else sheet = null }
     val block = Modifier.fillMaxSize().background(T.bg).pointerInput(Unit) { detectTapGestures { } }
     Box(Modifier.fillMaxSize().background(T.bg)) {
-        Home(contacts, { shownChat = it; chat = it }, { shownSheet = it; sheet = it })
+        Home(names, { shownChat = it; chat = it }, { shownSheet = it; sheet = it })
         AnimatedVisibility(sheet != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            Column(block) { Sheet(shownSheet, sp, { sheet = null }, { refresh(); sheet = null }) }
+            Column(block) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }) }
         }
         AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            Column(block.imePadding()) { Chat(shownChat, contacts[shownChat] ?: "", { chat = null }) }
+            Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }) }
         }
         NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 14.dp)) { NS.s = 1; refresh() }
     }
@@ -385,6 +414,8 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
     val ids = contacts.keys.sortedBy { contacts[it] ?: "" }
     val pages = maxOf(1, (ids.size + 19) / 20)
     val ps = rememberPagerState(pageCount = { pages })
+    var menu by remember { mutableStateOf(false) }
+    val dens = LocalDensity.current
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(top = 40.dp)) {
             Box(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(T.ink).padding(5.dp)) {
@@ -397,7 +428,7 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                                     Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
                                         contentAlignment = Alignment.Center) {
                                         if (id != null) {
-                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp))
+                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"))
                                             Text(contacts[id] ?: "", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp, vertical = 3.dp))
@@ -417,13 +448,26 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                     Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) Color.Black else T.ink))
                 }
             }
-            Box(Modifier.padding(start = 24.dp, top = 26.dp).size(66.dp).press { openSheet("add") }.clip(RoundedCornerShape(16.dp))
+            Box(Modifier.padding(start = 24.dp, top = 26.dp)) {
+            Box(Modifier.size(66.dp).press { menu = !menu }.clip(RoundedCornerShape(16.dp))
                 .background(YEL).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(34.dp)) {
                     val s = size.width
                     drawLine(Color(0xFF6A1BFF), Offset(s / 2, 0f), Offset(s / 2, s), 7f * 2.6f, StrokeCap.Round)
                     drawLine(Color(0xFF6A1BFF), Offset(0f, s / 2), Offset(s, s / 2), 7f * 2.6f, StrokeCap.Round)
                 }
+            }
+            if (menu) {
+                Popup(alignment = Alignment.TopStart, offset = IntOffset(with(dens) { 76.dp.roundToPx() }, 0), onDismissRequest = { menu = false }) {
+                    val k = remember { Animatable(0.5f) }
+                    LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
+                    Column(Modifier.graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(0f, 0f) }
+                        .width(230.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
+                        MenuItem("+", "Добавить друга") { menu = false; openSheet("add") }
+                        MenuItem("👥", "Создать группу") { menu = false; openSheet("group") }
+                    }
+                }
+            }
             }
         }
         Row(Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(topEnd = 30.dp, bottomStart = 30.dp)).background(Color.Black),
@@ -442,7 +486,7 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
 }
 
 @Composable
-fun Sheet(kind: String, sp: SharedPreferences, onClose: () -> Unit, onAdded: () -> Unit) {
+fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, onClose: () -> Unit, onAdded: () -> Unit) {
     val ctx = LocalContext.current
     when (kind) {
         "add" -> {
@@ -464,6 +508,43 @@ fun Sheet(kind: String, sp: SharedPreferences, onClose: () -> Unit, onAdded: () 
                 Text("Введите ник друга. Свой ник можно посмотреть в разделе «YOU».", color = T.txt)
                 Field(n, { n = it }, "ник", Modifier.fillMaxWidth(), ::add)
                 GradBtn("Добавить") { add() }
+                Text(msg, color = T.muted)
+            }
+        }
+        "group" -> {
+            var gname by remember { mutableStateOf("") }
+            var sel by remember { mutableStateOf(setOf<String>()) }
+            var msg by remember { mutableStateOf("") }
+            val sc = rememberCoroutineScope()
+            fun create() {
+                val nm = gname.trim()
+                if (nm.isEmpty()) { msg = "Введите название группы"; return }
+                if (sel.isEmpty()) { msg = "Выберите хотя бы одного друга"; return }
+                msg = "Создаём…"
+                sc.launch {
+                    try { withContext(Dispatchers.IO) { Net.createGroup(nm.take(30), sel.toList()) }; onAdded() }
+                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                }
+            }
+            Head("Новая группа", onClose)
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Field(gname, { gname = it }, "название группы", Modifier.fillMaxWidth())
+                Text("Участники:", fontWeight = FontWeight.ExtraBold, color = T.txt)
+                Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
+                    if (contacts.isEmpty()) Text("Сначала добавьте друзей кнопкой «+».", color = T.muted)
+                    contacts.entries.sortedBy { it.value }.forEach { (id, name) ->
+                        val on = id in sel
+                        Row(Modifier.fillMaxWidth().press { sel = if (on) sel - id else sel + id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Ava(Modifier.width(40.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(name, color = T.txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) FIRE else SolidColor(Color.Transparent)).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                                if (on) Text("✓", color = ON_FIRE, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+                GradBtn("Создать группу") { create() }
                 Text(msg, color = T.muted)
             }
         }
@@ -506,6 +587,7 @@ fun Bubble(m: Msg) {
             .clip(RoundedCornerShape(16.dp))
             .background(if (m.mine) FIRE else SolidColor(T.other))
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
+            if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = OR, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
             Text(time, color = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
         }
@@ -541,7 +623,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit) {
             try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, msgs.size - 1)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
         }
     }
-    Head(name, onBack, true)
+    Head(name, onBack, true, peer.startsWith("g:"))
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = ls, contentPadding = PaddingValues(vertical = 10.dp)) {
         items(msgs, key = { it.k }) { Bubble(it) }
     }
@@ -621,5 +703,14 @@ fun NetRetry(onRetry: () -> Unit) {
         }
         drawLine(red, Offset(c.x, c.y - r * 0.42f), Offset(c.x, c.y + r * 0.1f), w * 0.85f, StrokeCap.Round)
         drawCircle(red, w * 0.6f, Offset(c.x, c.y + r * 0.46f))
+    }
+}
+
+@Composable
+fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(icon, fontSize = 20.sp, color = OR, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.width(12.dp))
+        Text(label, fontWeight = FontWeight.ExtraBold, color = T.txt)
     }
 }
