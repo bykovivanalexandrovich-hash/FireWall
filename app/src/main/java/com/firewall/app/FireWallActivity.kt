@@ -97,7 +97,7 @@ object T {
     val ink get() = if (dark) Color(0xFF6B5650) else Color(0xFF444444)
     val tile get() = if (dark) Color(0xFF3A2C28) else Color(0xFF857A78)
     val txt get() = if (dark) Color(0xFFFFF1E6) else Color(0xFF2B140C)
-    val muted get() = if (dark) Color(0xFFB08F80) else T.muted
+    val muted get() = if (dark) Color(0xFFB08F80) else Color(0xFF7A625A)
     val other get() = if (dark) Color(0xFF2A1A15) else Color(0xFFE9E3E1)
 }
 val ON_FIRE = Color(0xFF2B140C)
