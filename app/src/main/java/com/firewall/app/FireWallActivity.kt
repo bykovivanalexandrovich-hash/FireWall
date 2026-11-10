@@ -1,4 +1,5 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.firewall.app
 
 import android.app.Activity
@@ -74,15 +75,40 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
-val INK = Color(0xFF444444)
-val TILE = Color(0xFF857A78)
 val OR = Color(0xFFFF7A1A)
 val YEL = Color(0xFFFFB000)
 val FIRE = Brush.linearGradient(listOf(Color(0xFFE8321F), Color(0xFFFF7A1A), Color(0xFFFFC928)))
-val TXT = Color(0xFF2B140C)
+object T {
+    var dark by mutableStateOf(false)
+    val bg get() = if (dark) Color(0xFF150D0B) else Color.White
+    val ink get() = if (dark) Color(0xFF6B5650) else Color(0xFF444444)
+    val tile get() = if (dark) Color(0xFF3A2C28) else Color(0xFF857A78)
+    val txt get() = if (dark) Color(0xFFFFF1E6) else Color(0xFF2B140C)
+    val muted get() = if (dark) Color(0xFFB08F80) else T.muted
+    val other get() = if (dark) Color(0xFF2A1A15) else Color(0xFFE9E3E1)
+}
+val ON_FIRE = Color(0xFF2B140C)
+
+object NS { var s by mutableStateOf(1) }
+fun netOk() { if (NS.s == 1 || NS.s == 3) NS.s = 2 }
+fun netFail() { NS.s = 3 }
 
 data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long)
+
+class HttpErr(val code: Int, val body: String) : Exception("HTTP $code")
 
 object Net {
     var key = ""; var db = ""
@@ -102,7 +128,7 @@ object Net {
         }
         val code = c.responseCode
         val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
-        if (code >= 400) throw Exception("HTTP $code")
+        if (code >= 400) throw HttpErr(code, text)
         return text
     }
 
@@ -119,14 +145,36 @@ object Net {
     private fun api(m: String, p: String, b: String? = null, q: String = ""): String =
         req(m, "$db/$p.json?auth=${token()}$q", b)
 
-    fun register(n: String) {
-        val r = JSONObject(req("POST", "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$key", "{\"returnSecureToken\":true}"))
+    private fun mail(n: String): String {
+        val d = java.security.MessageDigest.getInstance("SHA-256").digest(n.toByteArray())
+        return "u" + d.take(16).joinToString("") { "%02x".format(it) } + "@firewall.app"
+    }
+
+    fun auth(n: String, pw: String, reg: Boolean) {
+        val ep = if (reg) "signUp" else "signInWithPassword"
+        val body = JSONObject().put("email", mail(n)).put("password", pw).put("returnSecureToken", true).toString()
+        val r = try {
+            JSONObject(req("POST", "https://identitytoolkit.googleapis.com/v1/accounts:$ep?key=$key", body))
+        } catch (e: HttpErr) {
+            val b = e.body
+            throw Exception(when {
+                b.contains("EMAIL_EXISTS") -> "taken"
+                b.contains("OPERATION_NOT_ALLOWED") -> "noprov"
+                b.contains("INVALID_LOGIN_CREDENTIALS") || b.contains("EMAIL_NOT_FOUND") || b.contains("INVALID_PASSWORD") -> "bad"
+                else -> "net"
+            })
+        }
         tok = r.getString("idToken")
         exp = System.currentTimeMillis() + (r.getString("expiresIn").toLong() - 120) * 1000
         uid = r.getString("localId"); refresh = r.getString("refreshToken")
-        try { api("PUT", "names/" + enc(n), JSONObject.quote(uid)) } catch (e: Exception) { uid = ""; throw Exception("taken") }
-        api("PUT", "users/$uid/name", JSONObject.quote(n))
-        nick = n
+        if (reg) {
+            try { api("PUT", "names/" + enc(n), JSONObject.quote(uid)) } catch (e: Exception) { uid = ""; throw Exception("taken") }
+            api("PUT", "users/$uid/name", JSONObject.quote(n))
+            nick = n
+        } else {
+            nick = try { api("GET", "users/$uid/name").trim().trim('"') } catch (e: Exception) { n }
+            if (nick.isEmpty() || nick == "null") nick = n
+        }
     }
 
     fun contacts(): Map<String, String> {
@@ -168,12 +216,6 @@ fun clean(s: String) = s.lowercase().filter { it in 'a'..'z' || it in 'а'..'я'
 class FireWallActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        window.statusBarColor = android.graphics.Color.WHITE
-        window.navigationBarColor = android.graphics.Color.WHITE
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
         val cfg = try { assets.open("firebase-config.js").bufferedReader().readText() } catch (e: Exception) { "" }
         Net.key = Regex("apiKey:\\s*\"([^\"]+)\"").find(cfg)?.groupValues?.get(1) ?: ""
         Net.db = (Regex("databaseURL:\\s*\"([^\"]+)\"").find(cfg)?.groupValues?.get(1) ?: "").trimEnd('/')
@@ -181,6 +223,7 @@ class FireWallActivity : ComponentActivity() {
         Net.uid = sp.getString("uid", "") ?: ""
         Net.refresh = sp.getString("refresh", "") ?: ""
         Net.nick = sp.getString("nick", "") ?: ""
+        T.dark = sp.getBoolean("dark", false)
         setContent { App(sp) }
     }
 }
@@ -215,19 +258,20 @@ fun Ava(m: Modifier) {
 }
 
 @Composable
-fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifier, onGo: () -> Unit = {}) {
-    Box(mod.clip(RoundedCornerShape(22.dp)).border(4.dp, INK, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
+fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifier, onGo: () -> Unit = {}, password: Boolean = false) {
+    Box(mod.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (v.isEmpty()) Text(hint, color = Color.Gray, fontSize = 16.sp)
-        BasicTextField(v, onV, singleLine = true, textStyle = TextStyle(fontSize = 16.sp, color = TXT),
+        BasicTextField(v, onV, singleLine = true, textStyle = TextStyle(fontSize = 16.sp, color = T.txt),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { onGo() }), modifier = Modifier.fillMaxWidth())
+            keyboardActions = KeyboardActions(onSend = { onGo() }),
+            visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None, modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
 fun GradBtn(t: String, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(22.dp)).background(FIRE).border(4.dp, INK, RoundedCornerShape(22.dp)).padding(vertical = 13.dp),
-        contentAlignment = Alignment.Center) { Text(t, fontWeight = FontWeight.ExtraBold, color = TXT) }
+    Box(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(22.dp)).background(FIRE).border(4.dp, T.ink, RoundedCornerShape(22.dp)).padding(vertical = 13.dp),
+        contentAlignment = Alignment.Center) { Text(t, fontWeight = FontWeight.ExtraBold, color = ON_FIRE) }
 }
 
 @Composable
@@ -236,14 +280,22 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = 38.sp, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
             if (ava) { Ava(Modifier.width(40.dp)); Spacer(Modifier.width(10.dp)) }
-            Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = TXT)
+            Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt)
         }
-        Box(Modifier.fillMaxWidth().height(4.dp).background(INK))
+        Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
     }
 }
 
 @Composable
 fun App(sp: SharedPreferences) {
+    val act = LocalContext.current as Activity
+    LaunchedEffect(T.dark) {
+        val c = if (T.dark) 0xFF150D0B.toInt() else 0xFFFFFFFF.toInt()
+        act.window.statusBarColor = c; act.window.navigationBarColor = c
+        WindowCompat.getInsetsController(act.window, act.window.decorView).apply {
+            isAppearanceLightStatusBars = !T.dark; isAppearanceLightNavigationBars = !T.dark
+        }
+    }
     var logged by remember { mutableStateOf(Net.uid.isNotEmpty()) }
     if (!logged) Login {
         sp.edit().putString("uid", Net.uid).putString("refresh", Net.refresh).putString("nick", Net.nick).apply()
@@ -253,32 +305,53 @@ fun App(sp: SharedPreferences) {
 
 @Composable
 fun Login(onDone: () -> Unit) {
+    var reg by remember { mutableStateOf(true) }
     var n by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val sc = rememberCoroutineScope()
     fun go() {
         val nick = clean(n)
         if (busy) return
-        if (nick.length < 3) { msg = "Минимум 3 символа: буквы, цифры, _"; return }
+        if (nick.length < 3) { msg = "Ник: минимум 3 символа (буквы, цифры, _)"; return }
+        if (pw.length < 6) { msg = "Пароль: минимум 6 символов"; return }
         if (Net.key.isEmpty() || Net.db.isEmpty() || Net.key.contains("ВСТАВЬТЕ")) { msg = "Заполните firebase-config.js"; return }
-        busy = true; msg = "Создаём профиль…"
+        busy = true; msg = if (reg) "Создаём профиль…" else "Входим…"
         sc.launch {
-            try { withContext(Dispatchers.IO) { Net.register(nick) }; onDone() }
-            catch (e: Exception) { msg = if (e.message == "taken") "Этот ник занят, выберите другой" else "Не удалось подключиться" }
+            try { withContext(Dispatchers.IO) { Net.auth(nick, pw, reg) }; onDone() }
+            catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                msg = when (e.message) {
+                    "taken" -> "Этот ник занят, выберите другой"
+                    "bad" -> "Неверный ник или пароль"
+                    "noprov" -> "В Firebase не включён вход по Email/паролю"
+                    else -> "Не удалось подключиться"
+                }
+            }
             busy = false
         }
     }
-    Column(Modifier.fillMaxSize().background(Color.White).padding(28.dp), verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().background(T.bg).padding(28.dp), verticalArrangement = Arrangement.Center) {
         Text("FireWall", color = OR, fontSize = 52.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
-        Text("Придумайте ник. По нему друзья найдут вас.", color = TXT)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))) {
+            listOf(true to "Регистрация", false to "Вход").forEach { (mode, label) ->
+                Box(Modifier.weight(1f).press { reg = mode; msg = "" }
+                    .background(if (reg == mode) FIRE else SolidColor(Color.Transparent)).padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(label, fontWeight = FontWeight.ExtraBold, color = if (reg == mode) ON_FIRE else T.txt)
+                }
+            }
+        }
         Spacer(Modifier.height(14.dp))
-        Field(n, { n = it }, "ник (3–20 символов)", Modifier.fillMaxWidth(), ::go)
-        Spacer(Modifier.height(14.dp))
-        GradBtn("Создать профиль") { go() }
+        Field(n, { n = it }, "ник (3–20 символов)", Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        Text(msg, color = Color(0xFF7A625A))
+        Field(pw, { pw = it }, "пароль (от 6 символов)", Modifier.fillMaxWidth(), ::go, true)
+        Spacer(Modifier.height(14.dp))
+        GradBtn(if (reg) "Создать профиль" else "Войти") { go() }
+        Spacer(Modifier.height(10.dp))
+        Text(msg, color = T.muted)
     }
 }
 
@@ -290,11 +363,12 @@ fun Main(sp: SharedPreferences) {
     var sheet by remember { mutableStateOf<String?>(null) }
     var shownSheet by remember { mutableStateOf("") }
     val sc = rememberCoroutineScope()
-    fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() } } catch (e: Exception) {} } }
+    fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
     LaunchedEffect(Unit) { while (true) { refresh(); delay(5000) } }
+    LaunchedEffect(NS.s) { if (NS.s == 2) { delay(1300); if (NS.s == 2) NS.s = 0 } }
     BackHandler(chat != null || sheet != null) { if (chat != null) chat = null else sheet = null }
-    val block = Modifier.fillMaxSize().background(Color.White).pointerInput(Unit) { detectTapGestures { } }
-    Box(Modifier.fillMaxSize().background(Color.White)) {
+    val block = Modifier.fillMaxSize().background(T.bg).pointerInput(Unit) { detectTapGestures { } }
+    Box(Modifier.fillMaxSize().background(T.bg)) {
         Home(contacts, { shownChat = it; chat = it }, { shownSheet = it; sheet = it })
         AnimatedVisibility(sheet != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
             Column(block) { Sheet(shownSheet, sp, { sheet = null }, { refresh(); sheet = null }) }
@@ -302,6 +376,7 @@ fun Main(sp: SharedPreferences) {
         AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             Column(block.imePadding()) { Chat(shownChat, contacts[shownChat] ?: "", { chat = null }) }
         }
+        NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 14.dp)) { NS.s = 1; refresh() }
     }
 }
 
@@ -311,15 +386,15 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
     val pages = maxOf(1, (ids.size + 19) / 20)
     val ps = rememberPagerState(pageCount = { pages })
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(top = 26.dp)) {
-            Box(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(INK).padding(5.dp)) {
+        Column(Modifier.padding(top = 40.dp)) {
+            Box(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(T.ink).padding(5.dp)) {
                 Box(Modifier.clip(RoundedCornerShape(31.dp))) {
                     HorizontalPager(ps) { p ->
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             for (r in 0 until 5) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 for (c in 0 until 4) {
                                     val id = ids.getOrNull(p * 20 + r * 4 + c)
-                                    Box(Modifier.weight(1f).aspectRatio(1.1f).background(TILE).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
+                                    Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
                                         contentAlignment = Alignment.Center) {
                                         if (id != null) {
                                             Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp))
@@ -335,15 +410,15 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                 }
             }
             Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF777777))
-                .border(4.dp, INK, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                .border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (i in 0 until pages) {
                     val w by animateDpAsState(if (ps.currentPage == i) 22.dp else 8.dp, label = "dot")
-                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) Color.Black else INK))
+                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) Color.Black else T.ink))
                 }
             }
             Box(Modifier.padding(start = 24.dp, top = 26.dp).size(66.dp).press { openSheet("add") }.clip(RoundedCornerShape(16.dp))
-                .background(YEL).border(6.dp, INK, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                .background(YEL).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(34.dp)) {
                     val s = size.width
                     drawLine(Color(0xFF6A1BFF), Offset(s / 2, 0f), Offset(s / 2, s), 7f * 2.6f, StrokeCap.Round)
@@ -386,30 +461,34 @@ fun Sheet(kind: String, sp: SharedPreferences, onClose: () -> Unit, onAdded: () 
             }
             Head("Добавить друга", onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Введите ник друга. Свой ник можно посмотреть в разделе «YOU».", color = TXT)
+                Text("Введите ник друга. Свой ник можно посмотреть в разделе «YOU».", color = T.txt)
                 Field(n, { n = it }, "ник", Modifier.fillMaxWidth(), ::add)
                 GradBtn("Добавить") { add() }
-                Text(msg, color = Color(0xFF7A625A))
+                Text(msg, color = T.muted)
             }
         }
         "me" -> {
             Head("Вы", onClose)
             Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Ava(Modifier.width(120.dp))
-                Text(Net.nick, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = TXT)
-                Text("Назовите этот ник друзьям. Они добавят вас кнопкой «+», и вы сможете переписываться.", color = Color(0xFF7A625A), textAlign = TextAlign.Center)
+                Text(Net.nick, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = T.txt)
+                Text("Назовите этот ник друзьям. Они добавят вас кнопкой «+», и вы сможете переписываться.", color = T.muted, textAlign = TextAlign.Center)
             }
         }
         else -> {
             Head("Настройки", onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("FireWall 2.0. Сообщения хранятся в вашей базе Firebase.", color = Color(0xFF7A625A))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Тёмная тема", fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
+                    Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
+                }
+                Text("FireWall 2.1. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
-                    sp.edit().clear().apply()
+                    sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
                     (ctx as Activity).recreate()
                 }
-                Text("После выхода вернуть этот ник на этом телефоне нельзя. Придётся создать новый.", color = Color(0xFF7A625A))
+                Text("После выхода можно войти снова по нику и паролю.", color = T.muted)
             }
         }
     }
@@ -425,10 +504,10 @@ fun Bubble(m: Msg) {
         Column(Modifier.widthIn(max = 290.dp)
             .graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = ((a.value - 0.8f) * 5f).coerceIn(0f, 1f) }
             .clip(RoundedCornerShape(16.dp))
-            .background(if (m.mine) FIRE else SolidColor(Color(0xFFE9E3E1)))
+            .background(if (m.mine) FIRE else SolidColor(T.other))
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Text(m.t, color = TXT, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
-            Text(time, color = TXT.copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+            Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
+            Text(time, color = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
         }
     }
 }
@@ -443,12 +522,13 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit) {
         while (true) {
             try {
                 val m = withContext(Dispatchers.IO) { Net.chat(peer) }
+                netOk()
                 if (m != msgs) {
                     val grew = m.size > msgs.size
                     msgs = m
                     if (grew && m.isNotEmpty()) ls.animateScrollToItem(m.size - 1)
                 }
-            } catch (e: Exception) {}
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
             delay(1500)
         }
     }
@@ -458,19 +538,88 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit) {
         val now = System.currentTimeMillis()
         msgs = msgs + Msg("local$now", true, t, now)
         sc.launch {
-            try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, msgs.size - 1)) } catch (e: Exception) {}
+            try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, msgs.size - 1)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
         }
     }
     Head(name, onBack, true)
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = ls, contentPadding = PaddingValues(vertical = 10.dp)) {
         items(msgs, key = { it.k }) { Bubble(it) }
     }
-    Box(Modifier.fillMaxWidth().height(4.dp).background(INK))
+    Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(txt, { txt = it }, "Сообщение", Modifier.weight(1f), ::send)
         Spacer(Modifier.width(10.dp))
         Box(Modifier.size(48.dp).press { send() }.clip(CircleShape).background(FIRE), contentAlignment = Alignment.Center) {
-            Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = TXT)
+            Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
         }
+    }
+}
+
+@Composable
+fun Toggle(on: Boolean, onClick: () -> Unit) {
+    val x by animateDpAsState(if (on) 24.dp else 0.dp, animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f), label = "tg")
+    Box(Modifier.press(onClick).width(56.dp).height(32.dp).clip(CircleShape)
+        .background(if (on) FIRE else SolidColor(T.other)).border(3.dp, T.ink, CircleShape).padding(horizontal = 4.dp),
+        contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.offset(x = x).size(20.dp).clip(CircleShape).background(if (on) ON_FIRE else T.ink))
+    }
+}
+
+@Composable
+fun NetBadge(mod: Modifier, onRetry: () -> Unit) {
+    val st = NS.s
+    Box(mod.size(30.dp).then(if (st != 0) Modifier.clip(CircleShape).background(T.bg) else Modifier), contentAlignment = Alignment.Center) {
+        Crossfade(targetState = st, label = "net") { v ->
+            when (v) {
+                1 -> NetSpin()
+                2 -> NetCheck()
+                3 -> NetRetry(onRetry)
+                else -> Spacer(Modifier.size(1.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun NetSpin() {
+    val a by rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
+    Canvas(Modifier.size(22.dp).graphicsLayer { rotationZ = a }) {
+        val w = 3.2.dp.toPx()
+        drawArc(OR, 0f, 270f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+    }
+}
+
+@Composable
+fun NetCheck() {
+    val k = remember { Animatable(0.3f) }
+    LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 400f)) }
+    Canvas(Modifier.size(22.dp).graphicsLayer { scaleX = k.value; scaleY = k.value }) {
+        val w = 4.dp.toPx(); val d = size.width
+        drawLine(YEL, Offset(d * 0.12f, d * 0.54f), Offset(d * 0.4f, d * 0.82f), w, StrokeCap.Round)
+        drawLine(YEL, Offset(d * 0.4f, d * 0.82f), Offset(d * 0.9f, d * 0.2f), w, StrokeCap.Round)
+    }
+}
+
+@Composable
+fun NetRetry(onRetry: () -> Unit) {
+    val red = Color(0xFFE8321F)
+    Canvas(Modifier.size(28.dp).press(onRetry)) {
+        val w = 3.dp.toPx()
+        val r = (size.width - w) / 2 - 2.dp.toPx()
+        val c = center
+        drawArc(red, -60f, 290f, false, Offset(c.x - r, c.y - r), Size(2 * r, 2 * r), style = Stroke(w, cap = StrokeCap.Round))
+        val th = (-60.0 + 290.0) * PI / 180.0
+        val ex = c.x + r * cos(th).toFloat()
+        val ey = c.y + r * sin(th).toFloat()
+        val bx = sin(th).toFloat()
+        val by = -cos(th).toFloat()
+        val len = 6.dp.toPx()
+        for (sg in listOf(0.65, -0.65)) {
+            val rx = bx * cos(sg).toFloat() - by * sin(sg).toFloat()
+            val ry = bx * sin(sg).toFloat() + by * cos(sg).toFloat()
+            drawLine(red, Offset(ex, ey), Offset(ex + rx * len, ey + ry * len), w, StrokeCap.Round)
+        }
+        drawLine(red, Offset(c.x, c.y - r * 0.42f), Offset(c.x, c.y + r * 0.1f), w * 0.85f, StrokeCap.Round)
+        drawCircle(red, w * 0.6f, Offset(c.x, c.y + r * 0.46f))
     }
 }
