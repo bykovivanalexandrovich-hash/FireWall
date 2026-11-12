@@ -88,6 +88,10 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.TransformOrigin
@@ -332,8 +336,10 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false) {
-    Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).clip(RoundedCornerShape(26.dp)).background(T.glass).border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null) {
+    Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+        .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
+        .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
             if (ava) { Ava(Modifier.width(40.dp), group); Spacer(Modifier.width(10.dp)) }
@@ -596,8 +602,8 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 Text("Интерфейс чатов как в Telegram", fontWeight = FontWeight.ExtraBold, color = T.txt)
                 val all = T.fInput && T.fHead && T.blurBg && T.gBub
                 ToggleRow("Стеклянный режим (всё сразу)", all) { val v = !all; T.fInput = v; T.fHead = v; T.blurBg = v; T.gBub = v; saveUi(sp) }
-                ToggleRow("Плавающая строка ввода", T.fInput) { T.fInput = !T.fInput; saveUi(sp) }
-                ToggleRow("Прозрачная плавающая шапка", T.fHead) { T.fHead = !T.fHead; saveUi(sp) }
+                ToggleRow("Плавающая строка ввода с размытием", T.fInput) { T.fInput = !T.fInput; saveUi(sp) }
+                ToggleRow("Плавающая шапка с размытием", T.fHead) { T.fHead = !T.fHead; saveUi(sp) }
                 ToggleRow("Размытый цветной фон чата", T.blurBg) { T.blurBg = !T.blurBg; saveUi(sp) }
                 ToggleRow("Стеклянные пузыри сообщений", T.gBub) { T.gBub = !T.gBub; saveUi(sp) }
                 Text("Изменения видны в открытом чате сразу.", color = T.muted)
@@ -611,7 +617,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 PrivacyBlock("Разрешения", "Приложение использует только интернет. Оно не обращается к контактам, камере, микрофону, геолокации и файлам телефона.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.2.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.3.")
             }
         }
         "me" -> {
@@ -631,7 +637,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 }
                 NavRow("Персонализация чатов") { onNav("pers") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.2. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.3. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -718,15 +724,20 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     val isG = peer.startsWith("g:")
     val exit: (() -> Unit)? = if (isG) ({ confirm = true }) else null
+    val hz = remember { HazeState() }
+    val useHaze = T.fHead || T.fInput
     if (!T.fHead) Head(name, onBack, true, isG, exit)
     Box(Modifier.weight(1f).fillMaxWidth()) {
-        if (T.blurBg) Wallpaper()
-        LazyColumn(Modifier.fillMaxSize(), state = ls,
-            contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
-            items(msgs, key = { it.k }) { Bubble(it) }
+        Box(Modifier.fillMaxSize().then(
+            if (useHaze) Modifier.haze(state = hz, style = HazeStyle(backgroundColor = T.bg, tint = T.glass.copy(alpha = 0.35f), blurRadius = 24.dp)) else Modifier)) {
+            if (T.blurBg) Wallpaper()
+            LazyColumn(Modifier.fillMaxSize(), state = ls,
+                contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
+                items(msgs, key = { it.k }) { Bubble(it) }
+            }
         }
-        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true) }
-        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true) }
+        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz) }
+        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz) }
     }
     if (!T.fInput) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
@@ -813,12 +824,12 @@ fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Boolean) {
+fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Boolean, hz: HazeState? = null) {
     val active = txt.isNotBlank()
     val sk by animateFloatAsState(if (active) 1f else 0.88f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "send")
     val shape = RoundedCornerShape(28.dp)
     Row(Modifier.fillMaxWidth().then(
-        if (float) Modifier.padding(10.dp).clip(shape).background(T.glass).border(1.dp, T.glassLine, shape).padding(6.dp)
+        if (float) Modifier.padding(10.dp).then(if (hz != null) Modifier.hazeChild(state = hz, shape = shape) else Modifier.clip(shape).background(T.glass)).border(1.dp, T.glassLine, shape).padding(6.dp)
         else Modifier.padding(10.dp)), verticalAlignment = Alignment.CenterVertically) {
         Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
         Spacer(Modifier.width(10.dp))
