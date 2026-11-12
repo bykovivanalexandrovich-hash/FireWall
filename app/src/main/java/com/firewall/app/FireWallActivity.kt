@@ -95,11 +95,23 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 
-val OR = Color(0xFFFF7A1A)
-val YEL = Color(0xFFFFB000)
-val FIRE = Brush.linearGradient(listOf(Color(0xFFE8321F), Color(0xFFFF7A1A), Color(0xFFFFC928)))
 object T {
     var dark by mutableStateOf(false)
+    var accent by mutableStateOf(0)
+    var fInput by mutableStateOf(false)
+    var fHead by mutableStateOf(false)
+    var blurBg by mutableStateOf(false)
+    var gBub by mutableStateOf(false)
+    val pal = listOf(
+        listOf(Color(0xFFE8321F), Color(0xFFFF7A1A), Color(0xFFFFC928)),
+        listOf(Color(0xFF4D9BFF), Color(0xFF18B4FF), Color(0xFF7FFAE0)),
+        listOf(Color(0xFF3CC47A), Color(0xFF7CD13B), Color(0xFFE6F26B)),
+        listOf(Color(0xFFF0447F), Color(0xFFFF5FA2), Color(0xFFFFC2DE)),
+        listOf(Color(0xFF9A6BFF), Color(0xFFB06BFF), Color(0xFFFFB6F0))
+    )
+    val fire get() = Brush.linearGradient(pal[accent])
+    val a1 get() = pal[accent][1]
+    val a2 get() = pal[accent][2]
     val bg get() = if (dark) Color(0xFF140C0A) else Color(0xFFFFF8F1)
     val ink get() = if (dark) Color(0xFF5A4038) else Color(0xFF3A2A25)
     val tile get() = if (dark) Color(0xFF2A1B16) else Color(0xFFEBD9CD)
@@ -108,8 +120,13 @@ object T {
     val other get() = if (dark) Color(0xFF2E1D17) else Color(0xFFF3E4DA)
     val dots get() = if (dark) Color(0xFF4A3730) else Color(0xFFC9B2A5)
     val avaFill get() = if (dark) Color(0xFF4A3028) else Color(0xFFFFE0C2)
-    val avaRing get() = Color(0xFFFF7A1A)
+    val avaRing get() = a1
     val avaFg get() = if (dark) Color(0xFFFFD9B8) else Color(0xFF3A2A25)
+    val glass get() = if (dark) Color(0xB3221612) else Color(0xB3FFFFFF)
+    val glassLine get() = if (dark) Color(0x33FFFFFF) else Color(0x33000000)
+}
+fun saveUi(sp: SharedPreferences) {
+    sp.edit().putBoolean("fi", T.fInput).putBoolean("fh", T.fHead).putBoolean("bb", T.blurBg).putBoolean("gb", T.gBub).putInt("accent", T.accent).apply()
 }
 val ON_FIRE = Color(0xFF2B140C)
 
@@ -258,6 +275,9 @@ class FireWallActivity : ComponentActivity() {
         Net.refresh = sp.getString("refresh", "") ?: ""
         Net.nick = sp.getString("nick", "") ?: ""
         T.dark = sp.getBoolean("dark", false)
+        T.accent = sp.getInt("accent", 0).coerceIn(0, T.pal.size - 1)
+        T.fInput = sp.getBoolean("fi", false); T.fHead = sp.getBoolean("fh", false)
+        T.blurBg = sp.getBoolean("bb", false); T.gBub = sp.getBoolean("gb", false)
         setContent { App(sp) }
     }
 }
@@ -295,8 +315,8 @@ fun Ava(m: Modifier, group: Boolean = false) {
 }
 
 @Composable
-fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifier, onGo: () -> Unit = {}, password: Boolean = false) {
-    Box(mod.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp)) {
+fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifier, onGo: () -> Unit = {}, password: Boolean = false, plain: Boolean = false) {
+    Box((if (plain) mod else mod.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))).padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (v.isEmpty()) Text(hint, color = T.muted, fontSize = 16.sp)
         BasicTextField(v, onV, singleLine = true, textStyle = TextStyle(fontSize = 16.sp, color = T.txt),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -307,13 +327,13 @@ fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifi
 
 @Composable
 fun GradBtn(t: String, onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(22.dp)).background(FIRE).border(4.dp, T.ink, RoundedCornerShape(22.dp)).padding(vertical = 13.dp),
+    Box(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(22.dp)).background(T.fire).border(4.dp, T.ink, RoundedCornerShape(22.dp)).padding(vertical = 13.dp),
         contentAlignment = Alignment.Center) { Text(t, fontWeight = FontWeight.ExtraBold, color = ON_FIRE) }
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null) {
-    Column {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false) {
+    Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp).clip(RoundedCornerShape(26.dp)).background(T.glass).border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
             if (ava) { Ava(Modifier.width(40.dp), group); Spacer(Modifier.width(10.dp)) }
@@ -323,7 +343,7 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = f
                 Text("Выйти", color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 6.dp).padding(end = 44.dp))
             }
         }
-        Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
+        if (!float) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
     }
 }
 
@@ -374,12 +394,12 @@ fun Login(onDone: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().background(T.bg).padding(28.dp), verticalArrangement = Arrangement.Center) {
-        Text("FireWall", color = OR, fontSize = 52.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold)
+        Text("FireWall", color = T.a1, fontSize = 52.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))) {
             listOf(true to "Регистрация", false to "Вход").forEach { (mode, label) ->
                 Box(Modifier.weight(1f).press { reg = mode; msg = "" }
-                    .background(if (reg == mode) FIRE else SolidColor(Color.Transparent)).padding(vertical = 11.dp),
+                    .background(if (reg == mode) T.fire else SolidColor(Color.Transparent)).padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center) {
                     Text(label, fontWeight = FontWeight.ExtraBold, color = if (reg == mode) ON_FIRE else T.txt)
                 }
@@ -414,7 +434,7 @@ fun Main(sp: SharedPreferences) {
     Box(Modifier.fillMaxSize().background(T.bg)) {
         Home(names, { shownChat = it; chat = it }, { shownSheet = it; sheet = it })
         AnimatedVisibility(sheet != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            Column(block) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }) }
+            Column(block) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }, { shownSheet = it; sheet = it }) }
         }
         AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }) }
@@ -459,12 +479,12 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (i in 0 until pages) {
                     val w by animateDpAsState(if (ps.currentPage == i) 22.dp else 8.dp, label = "dot")
-                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) OR else T.ink))
+                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) T.a1 else T.ink))
                 }
             }
             Box(Modifier.padding(start = 24.dp, top = 26.dp)) {
             Box(Modifier.size(66.dp).press { menu = !menu }.clip(RoundedCornerShape(16.dp))
-                .background(YEL).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                .background(T.a2).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(34.dp)) {
                     val s = size.width
                     drawLine(ON_FIRE, Offset(s / 2, 0f), Offset(s / 2, s), 7f * 2.6f, StrokeCap.Round)
@@ -488,19 +508,19 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("me") }, contentAlignment = Alignment.Center) {
                 Ava(Modifier.width(70.dp))
-                Text("YOU", color = OR, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+                Text("YOU", color = T.a1, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
             }
             Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("cog") }, contentAlignment = Alignment.Center) {
                 Text("⚙", fontSize = 56.sp, color = Color(0xFFB08F80))
             }
         }
-        Text("FireWall", color = OR, fontSize = 38.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
+        Text("FireWall", color = T.a1, fontSize = 38.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 26.dp))
     }
 }
 
 @Composable
-fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, onClose: () -> Unit, onAdded: () -> Unit) {
+fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, onClose: () -> Unit, onAdded: () -> Unit, onNav: (String) -> Unit) {
     val ctx = LocalContext.current
     when (kind) {
         "add" -> {
@@ -552,7 +572,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             Ava(Modifier.width(40.dp))
                             Spacer(Modifier.width(12.dp))
                             Text(name, color = T.txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) FIRE else SolidColor(Color.Transparent)).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) T.fire else SolidColor(Color.Transparent)).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
                                 if (on) Text("✓", color = ON_FIRE, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                             }
                         }
@@ -560,6 +580,38 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 }
                 GradBtn("Создать группу") { create() }
                 Text(msg, color = T.muted)
+            }
+        }
+        "pers" -> {
+            Head("Персонализация", onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Цвет приложения", fontWeight = FontWeight.ExtraBold, color = T.txt)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    T.pal.forEachIndexed { i, c ->
+                        val sel = T.accent == i
+                        Box(Modifier.size(46.dp).press { T.accent = i; saveUi(sp) }.clip(CircleShape).background(Brush.linearGradient(c))
+                            .border(if (sel) 4.dp else 2.dp, if (sel) T.txt else T.ink, CircleShape))
+                    }
+                }
+                Text("Интерфейс чатов как в Telegram", fontWeight = FontWeight.ExtraBold, color = T.txt)
+                val all = T.fInput && T.fHead && T.blurBg && T.gBub
+                ToggleRow("Стеклянный режим (всё сразу)", all) { val v = !all; T.fInput = v; T.fHead = v; T.blurBg = v; T.gBub = v; saveUi(sp) }
+                ToggleRow("Плавающая строка ввода", T.fInput) { T.fInput = !T.fInput; saveUi(sp) }
+                ToggleRow("Прозрачная плавающая шапка", T.fHead) { T.fHead = !T.fHead; saveUi(sp) }
+                ToggleRow("Размытый цветной фон чата", T.blurBg) { T.blurBg = !T.blurBg; saveUi(sp) }
+                ToggleRow("Стеклянные пузыри сообщений", T.gBub) { T.gBub = !T.gBub; saveUi(sp) }
+                Text("Изменения видны в открытом чате сразу.", color = T.muted)
+            }
+        }
+        "privacy" -> {
+            Head("Конфиденциальность", onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему.")
+                PrivacyBlock("Переписка", "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт.")
+                PrivacyBlock("Разрешения", "Приложение использует только интернет. Оно не обращается к контактам, камере, микрофону, геолокации и файлам телефона.")
+                PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
+                PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.2.")
             }
         }
         "me" -> {
@@ -577,7 +629,9 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                     Text("Тёмная тема", fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
                     Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
                 }
-                Text("FireWall 2.1. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                NavRow("Персонализация чатов") { onNav("pers") }
+                NavRow("Конфиденциальность") { onNav("privacy") }
+                Text("FireWall 2.2. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -599,9 +653,10 @@ fun Bubble(m: Msg) {
         Column(Modifier.widthIn(max = 290.dp)
             .graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = ((a.value - 0.8f) * 5f).coerceIn(0f, 1f) }
             .clip(RoundedCornerShape(16.dp))
-            .background(if (m.mine) FIRE else SolidColor(T.other))
+            .background(if (m.mine) T.fire else SolidColor(if (T.gBub) T.glass else T.other))
+            .then(if (T.gBub) Modifier.border(1.dp, T.glassLine, RoundedCornerShape(16.dp)) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
-            if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = OR, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
             Text(time, color = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
         }
@@ -661,20 +716,21 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             }
         }
     }
-    Head(name, onBack, true, peer.startsWith("g:"), if (peer.startsWith("g:")) ({ confirm = true }) else null)
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = ls, contentPadding = PaddingValues(vertical = 10.dp)) {
-        items(msgs, key = { it.k }) { Bubble(it) }
-    }
-    Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
-    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Field(txt, { txt = it }, "Сообщение", Modifier.weight(1f), ::send)
-        Spacer(Modifier.width(10.dp))
-        val active = txt.isNotBlank()
-        val sk by animateFloatAsState(if (active) 1f else 0.88f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "send")
-        Box(Modifier.size(48.dp).graphicsLayer { scaleX = sk; scaleY = sk }.then(if (active) Modifier.press { send() } else Modifier)
-            .clip(CircleShape).background(if (active) FIRE else SolidColor(T.other)), contentAlignment = Alignment.Center) {
-            Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = if (active) ON_FIRE else T.muted)
+    val isG = peer.startsWith("g:")
+    val exit: (() -> Unit)? = if (isG) ({ confirm = true }) else null
+    if (!T.fHead) Head(name, onBack, true, isG, exit)
+    Box(Modifier.weight(1f).fillMaxWidth()) {
+        if (T.blurBg) Wallpaper()
+        LazyColumn(Modifier.fillMaxSize(), state = ls,
+            contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
+            items(msgs, key = { it.k }) { Bubble(it) }
         }
+        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true) }
+        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true) }
+    }
+    if (!T.fInput) {
+        Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
+        InputBar(txt, { txt = it }, ::send, false)
     }
 }
 
@@ -682,7 +738,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
 fun Toggle(on: Boolean, onClick: () -> Unit) {
     val x by animateDpAsState(if (on) 24.dp else 0.dp, animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f), label = "tg")
     Box(Modifier.press(onClick).width(56.dp).height(32.dp).clip(CircleShape)
-        .background(if (on) FIRE else SolidColor(T.other)).border(3.dp, T.ink, CircleShape).padding(horizontal = 4.dp),
+        .background(if (on) T.fire else SolidColor(T.other)).border(3.dp, T.ink, CircleShape).padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart) {
         Box(Modifier.offset(x = x).size(20.dp).clip(CircleShape).background(if (on) ON_FIRE else T.ink))
     }
@@ -708,7 +764,7 @@ fun NetSpin() {
     val a by rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "a")
     Canvas(Modifier.size(22.dp).graphicsLayer { rotationZ = a }) {
         val w = 3.2.dp.toPx()
-        drawArc(OR, 0f, 270f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+        drawArc(T.a1, 0f, 270f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
     }
 }
 
@@ -718,8 +774,8 @@ fun NetCheck() {
     LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 400f)) }
     Canvas(Modifier.size(22.dp).graphicsLayer { scaleX = k.value; scaleY = k.value }) {
         val w = 4.dp.toPx(); val d = size.width
-        drawLine(YEL, Offset(d * 0.12f, d * 0.54f), Offset(d * 0.4f, d * 0.82f), w, StrokeCap.Round)
-        drawLine(YEL, Offset(d * 0.4f, d * 0.82f), Offset(d * 0.9f, d * 0.2f), w, StrokeCap.Round)
+        drawLine(T.a2, Offset(d * 0.12f, d * 0.54f), Offset(d * 0.4f, d * 0.82f), w, StrokeCap.Round)
+        drawLine(T.a2, Offset(d * 0.4f, d * 0.82f), Offset(d * 0.9f, d * 0.2f), w, StrokeCap.Round)
     }
 }
 
@@ -750,8 +806,59 @@ fun NetRetry(onRetry: () -> Unit) {
 @Composable
 fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, fontSize = 20.sp, color = OR, fontWeight = FontWeight.ExtraBold)
+        Text(icon, fontSize = 20.sp, color = T.a1, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.width(12.dp))
         Text(label, fontWeight = FontWeight.ExtraBold, color = T.txt)
+    }
+}
+
+@Composable
+fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Boolean) {
+    val active = txt.isNotBlank()
+    val sk by animateFloatAsState(if (active) 1f else 0.88f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "send")
+    val shape = RoundedCornerShape(28.dp)
+    Row(Modifier.fillMaxWidth().then(
+        if (float) Modifier.padding(10.dp).clip(shape).background(T.glass).border(1.dp, T.glassLine, shape).padding(6.dp)
+        else Modifier.padding(10.dp)), verticalAlignment = Alignment.CenterVertically) {
+        Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.size(48.dp).graphicsLayer { scaleX = sk; scaleY = sk }.then(if (active) Modifier.press { onSend() } else Modifier)
+            .clip(CircleShape).background(if (active) T.fire else SolidColor(T.other)), contentAlignment = Alignment.Center) {
+            Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = if (active) ON_FIRE else T.muted)
+        }
+    }
+}
+
+@Composable
+fun Wallpaper() {
+    Box(Modifier.fillMaxSize().background(T.bg)) {
+        Box(Modifier.size(340.dp).offset(x = (-90).dp, y = (-40).dp).background(Brush.radialGradient(listOf(T.a1.copy(alpha = 0.55f), Color.Transparent))))
+        Box(Modifier.align(Alignment.CenterEnd).size(380.dp).offset(x = 110.dp).background(Brush.radialGradient(listOf(T.a2.copy(alpha = 0.45f), Color.Transparent))))
+        Box(Modifier.align(Alignment.BottomStart).size(360.dp).offset(x = (-60).dp, y = 90.dp).background(Brush.radialGradient(listOf(T.pal[T.accent][0].copy(alpha = 0.5f), Color.Transparent))))
+    }
+}
+
+@Composable
+fun ToggleRow(label: String, on: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = T.txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Toggle(on, onClick)
+    }
+}
+
+@Composable
+fun NavRow(label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(16.dp)).background(T.other).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+        Text("›", color = T.muted, fontSize = 24.sp)
+    }
+}
+
+@Composable
+fun PrivacyBlock(title: String, text: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 16.sp)
+        Text(text, color = T.muted)
     }
 }
