@@ -19,7 +19,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode ((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 100)
-        versionName '2.2'
+        versionName '2.3'
     }
     signingConfigs {
         debug {
@@ -44,4 +44,5 @@ dependencies {
     implementation 'androidx.activity:activity-compose:1.9.0'
     implementation 'androidx.core:core-ktx:1.13.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'dev.chrisbanes.haze:haze:0.7.1'
 }
