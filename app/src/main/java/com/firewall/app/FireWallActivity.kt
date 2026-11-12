@@ -89,7 +89,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 import androidx.compose.ui.window.Popup
@@ -338,7 +337,7 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 @Composable
 fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null) {
     Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-        .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
+        .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
@@ -729,7 +728,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     if (!T.fHead) Head(name, onBack, true, isG, exit)
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
-            if (useHaze) Modifier.haze(state = hz, style = HazeStyle(backgroundColor = T.bg, tint = T.glass.copy(alpha = 0.35f), blurRadius = 24.dp)) else Modifier)) {
+            if (useHaze) Modifier.haze(state = hz) else Modifier)) {
             if (T.blurBg) Wallpaper()
             LazyColumn(Modifier.fillMaxSize(), state = ls,
                 contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
@@ -829,7 +828,7 @@ fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Bo
     val sk by animateFloatAsState(if (active) 1f else 0.88f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "send")
     val shape = RoundedCornerShape(28.dp)
     Row(Modifier.fillMaxWidth().then(
-        if (float) Modifier.padding(10.dp).then(if (hz != null) Modifier.hazeChild(state = hz, shape = shape) else Modifier.clip(shape).background(T.glass)).border(1.dp, T.glassLine, shape).padding(6.dp)
+        if (float) Modifier.padding(10.dp).then(if (hz != null) Modifier.hazeChild(state = hz, shape = shape).clip(shape).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(shape).background(T.glass)).border(1.dp, T.glassLine, shape).padding(6.dp)
         else Modifier.padding(10.dp)), verticalAlignment = Alignment.CenterVertically) {
         Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
         Spacer(Modifier.width(10.dp))
