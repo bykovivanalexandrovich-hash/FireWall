@@ -88,6 +88,16 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaPlayer
+import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.core.content.ContextCompat
+import java.io.File
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
@@ -137,7 +147,15 @@ object NS { var s by mutableStateOf(1) }
 fun netOk() { if (NS.s == 1 || NS.s == 3) NS.s = 2 }
 fun netFail() { NS.s = 3 }
 
-data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "")
+data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "", val v: String = "", val d: Int = 0)
+
+data class Prof(val dn: String, val bio: String, val col: Int)
+
+object PS {
+    var map by mutableStateOf(mapOf<String, Prof>())
+    val cols = listOf(Color(0xFFFFC9A8), Color(0xFFFFE08A), Color(0xFFFFB3B3), Color(0xFFB8E6C1), Color(0xFFB3DEFF), Color(0xFFD4C2FF), Color(0xFFFFC2E2), Color(0xFFDDDDDD))
+    fun fill(id: String): Color? { val c = map[id]?.col ?: -1; return if (c in cols.indices) cols[c] else null }
+}
 
 class HttpErr(val code: Int, val body: String) : Exception("HTTP $code")
 
@@ -241,6 +259,31 @@ object Net {
         all.forEach { api("PUT", "users/$it/groups/$gid", JSONObject().put("name", name).toString()) }
     }
 
+    private fun vpath(peer: String) = if (peer.startsWith("g:")) "gvoices/${peer.substring(2)}" else "voices/${cid(peer)}"
+
+    fun sendVoice(peer: String, data: ByteArray, dur: Int) {
+        val id = "v" + System.currentTimeMillis() + (100..999).random()
+        val b64 = android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)
+        api("PUT", vpath(peer) + "/" + id, "\"" + b64 + "\"")
+        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", "").put("v", id).put("d", dur).put("ts", System.currentTimeMillis()).toString())
+    }
+
+    fun voice(peer: String, id: String): ByteArray {
+        val r = api("GET", vpath(peer) + "/" + id).trim().trim('"').replace("\\/", "/")
+        return android.util.Base64.decode(r, android.util.Base64.NO_WRAP)
+    }
+
+    fun profile(u: String): Prof? {
+        val r = api("GET", "profiles/$u")
+        if (r.trim() == "null") return null
+        val o = JSONObject(r)
+        return Prof(o.optString("dn"), o.optString("bio"), o.optInt("col", -1))
+    }
+
+    fun saveProfile(p: Prof) {
+        api("PUT", "profiles/$uid", JSONObject().put("dn", p.dn).put("bio", p.bio).put("col", p.col).toString())
+    }
+
     fun leaveGroup(gid: String) {
         api("DELETE", "groups/$gid/members/$uid")
         api("DELETE", "users/$uid/groups/$gid")
@@ -256,7 +299,7 @@ object Net {
         val o = JSONObject(r)
         return o.keys().asSequence().sorted().map {
             val x = o.getJSONObject(it)
-            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"))
+            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"), x.optString("v"), x.optInt("d"))
         }.toList()
     }
 
@@ -298,20 +341,21 @@ fun Modifier.press(onClick: () -> Unit): Modifier = composed {
 }
 
 @Composable
-fun Ava(m: Modifier, group: Boolean = false) {
+fun Ava(m: Modifier, group: Boolean = false, fill: Color? = null) {
     Canvas(m.aspectRatio(1f)) {
         val s = size.width / 100f
-        drawCircle(T.avaFill, 45 * s, center)
+        val fg = if (fill != null) Color(0xFF3A2A25) else T.avaFg
+        drawCircle(fill ?: T.avaFill, 45 * s, center)
         drawCircle(T.avaRing, 45 * s, center, style = Stroke(9 * s))
         fun person(cx: Float, cy: Float, k: Float) {
-            drawCircle(T.avaFg, 8 * s * k, Offset(cx * s, (cy - 12 * k) * s))
+            drawCircle(fg, 8 * s * k, Offset(cx * s, (cy - 12 * k) * s))
             val p = Path().apply {
                 moveTo((cx - 15 * k) * s, (cy + 26 * k) * s)
                 cubicTo((cx - 15 * k) * s, (cy + 10 * k) * s, (cx - 10 * k) * s, cy * s, cx * s, cy * s)
                 cubicTo((cx + 10 * k) * s, cy * s, (cx + 15 * k) * s, (cy + 10 * k) * s, (cx + 15 * k) * s, (cy + 26 * k) * s)
                 close()
             }
-            drawPath(p, T.avaFg)
+            drawPath(p, fg)
         }
         if (group) { person(35f, 52f, 0.8f); person(65f, 52f, 0.8f) } else person(50f, 50f, 1f)
     }
@@ -335,13 +379,13 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null) {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null) {
     Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
         .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
-            if (ava) { Ava(Modifier.width(40.dp), group); Spacer(Modifier.width(10.dp)) }
+            if (ava) { Ava(Modifier.width(40.dp).then(if (onInfo != null) Modifier.press(onInfo) else Modifier), group, avFill); Spacer(Modifier.width(10.dp)) }
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (onExit != null) {
                 Spacer(Modifier.weight(1f))
@@ -429,11 +473,19 @@ fun Main(sp: SharedPreferences) {
     var shownChat by remember { mutableStateOf("") }
     var sheet by remember { mutableStateOf<String?>(null) }
     var shownSheet by remember { mutableStateOf("") }
-    val names = contacts + groups.mapKeys { "g:" + it.key }
+    val names = contacts.mapValues { PS.map[it.key]?.dn?.ifBlank { null } ?: it.value } + groups.mapKeys { "g:" + it.key }
     val sc = rememberCoroutineScope()
     fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; groups = withContext(Dispatchers.IO) { Net.groups() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
     LaunchedEffect(Unit) { while (true) { refresh(); delay(5000) } }
     LaunchedEffect(NS.s) { if (NS.s == 2) { delay(1300); if (NS.s == 2) NS.s = 0 } }
+    LaunchedEffect(contacts.keys.sorted().joinToString(",")) {
+        while (true) {
+            val ids = contacts.keys.toList() + Net.uid
+            val got = withContext(Dispatchers.IO) { ids.mapNotNull { u -> try { Net.profile(u)?.let { u to it } } catch (e: Exception) { null } }.toMap() }
+            PS.map = PS.map + got
+            delay(20000)
+        }
+    }
     BackHandler(chat != null || sheet != null) { if (chat != null) chat = null else sheet = null }
     val block = Modifier.fillMaxSize().background(T.bg).pointerInput(Unit) { detectTapGestures { } }
     Box(Modifier.fillMaxSize().background(T.bg)) {
@@ -442,7 +494,7 @@ fun Main(sp: SharedPreferences) {
             Column(block) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }, { shownSheet = it; sheet = it }) }
         }
         AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }) }
+            Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }, contacts[shownChat] ?: "") }
         }
         NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 14.dp)) { NS.s = 1; refresh() }
     }
@@ -467,7 +519,7 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                                     Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
                                         contentAlignment = Alignment.Center) {
                                         if (id != null) {
-                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"))
+                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"), PS.fill(id))
                                             Text(contacts[id] ?: "", color = T.txt, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp, vertical = 3.dp))
@@ -598,12 +650,11 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             .border(if (sel) 4.dp else 2.dp, if (sel) T.txt else T.ink, CircleShape))
                     }
                 }
-                Text("Интерфейс чатов как в Telegram", fontWeight = FontWeight.ExtraBold, color = T.txt)
-                val all = T.fInput && T.fHead && T.blurBg && T.gBub
-                ToggleRow("Стеклянный режим (всё сразу)", all) { val v = !all; T.fInput = v; T.fHead = v; T.blurBg = v; T.gBub = v; saveUi(sp) }
+                Text("Интерфейс чатов", fontWeight = FontWeight.ExtraBold, color = T.txt)
+                val all = T.fInput && T.fHead && T.gBub
+                ToggleRow("Стеклянный режим (всё сразу)", all) { val v = !all; T.fInput = v; T.fHead = v; T.gBub = v; saveUi(sp) }
                 ToggleRow("Плавающая строка ввода с размытием", T.fInput) { T.fInput = !T.fInput; saveUi(sp) }
                 ToggleRow("Плавающая шапка с размытием", T.fHead) { T.fHead = !T.fHead; saveUi(sp) }
-                ToggleRow("Размытый цветной фон чата", T.blurBg) { T.blurBg = !T.blurBg; saveUi(sp) }
                 ToggleRow("Стеклянные пузыри сообщений", T.gBub) { T.gBub = !T.gBub; saveUi(sp) }
                 Text("Изменения видны в открытом чате сразу.", color = T.muted)
             }
@@ -611,20 +662,46 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "privacy" -> {
             Head("Конфиденциальность", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему.")
+                PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание и цвет аватарки из профиля видят ваши друзья.")
                 PrivacyBlock("Переписка", "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт.")
-                PrivacyBlock("Разрешения", "Приложение использует только интернет. Оно не обращается к контактам, камере, микрофону, геолокации и файлам телефона.")
+                PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.3.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.4.")
             }
         }
         "me" -> {
-            Head("Вы", onClose)
-            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Ava(Modifier.width(120.dp))
-                Text(Net.nick, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = T.txt)
-                Text("Назовите этот ник друзьям. Они добавят вас кнопкой «+», и вы сможете переписываться.", color = T.muted, textAlign = TextAlign.Center)
+            val mine = PS.map[Net.uid]
+            var dn by remember { mutableStateOf(mine?.dn ?: "") }
+            var bio by remember { mutableStateOf(mine?.bio ?: "") }
+            var col by remember { mutableStateOf(mine?.col ?: -1) }
+            var msg by remember { mutableStateOf("") }
+            val sc = rememberCoroutineScope()
+            Head("Профиль", onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Ava(Modifier.width(110.dp), false, if (col in PS.cols.indices) PS.cols[col] else null)
+                Text("@" + Net.nick, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = T.txt)
+                Text("Ник менять нельзя: по нему вас находят друзья.", color = T.muted, textAlign = TextAlign.Center)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PS.cols.forEachIndexed { i, c ->
+                        Box(Modifier.size(34.dp).press { col = if (col == i) -1 else i }.clip(CircleShape).background(c)
+                            .border(if (col == i) 4.dp else 2.dp, if (col == i) T.txt else T.ink, CircleShape))
+                    }
+                }
+                Field(dn, { dn = it.take(24) }, "имя (как вас видят друзья)", Modifier.fillMaxWidth())
+                Field(bio, { bio = it.take(80) }, "о себе", Modifier.fillMaxWidth())
+                GradBtn("Сохранить") {
+                    msg = "Сохраняем…"
+                    sc.launch {
+                        try {
+                            val pr = Prof(dn.trim(), bio.trim(), col)
+                            withContext(Dispatchers.IO) { Net.saveProfile(pr) }
+                            PS.map = PS.map + (Net.uid to pr)
+                            msg = "Сохранено ✓"
+                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                    }
+                }
+                Text(msg, color = T.muted)
             }
         }
         else -> {
@@ -636,7 +713,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 }
                 NavRow("Персонализация чатов") { onNav("pers") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.3. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.4. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -649,7 +726,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
 }
 
 @Composable
-fun Bubble(m: Msg) {
+fun Bubble(m: Msg, peer: String) {
     val a = remember { Animatable(0.8f) }
     LaunchedEffect(Unit) { a.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
     val time = remember(m.ts) { SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(m.ts)) }
@@ -662,20 +739,44 @@ fun Bubble(m: Msg) {
             .then(if (T.gBub) Modifier.border(1.dp, T.glassLine, RoundedCornerShape(16.dp)) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
+            if (m.v.isNotEmpty()) VoiceRow(m, peer) else Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
             Text(time, color = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
         }
     }
 }
 
 @Composable
-fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: () -> Unit) {
+fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: () -> Unit, nick: String) {
     var msgs by remember(peer) { mutableStateOf(listOf<Msg>()) }
     var txt by remember(peer) { mutableStateOf("") }
     val sc = rememberCoroutineScope()
     val ls = rememberLazyListState()
     var confirm by remember(peer) { mutableStateOf(false) }
     var left by remember(peer) { mutableStateOf(false) }
+    var showInfo by remember(peer) { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val rec = remember(peer) { Recorder(ctx) }
+    var recording by remember(peer) { mutableStateOf(false) }
+    var secs by remember(peer) { mutableStateOf(0) }
+    fun finishRec(send: Boolean) {
+        recording = false
+        val r = rec.stop()
+        if (!send || r == null || r.second < 1) return
+        sc.launch {
+            try { withContext(Dispatchers.IO) { Net.sendVoice(peer, r.first, r.second) } }
+            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
+        }
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) recording = rec.start() }
+    fun startRec() {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recording = rec.start()
+        else permLauncher.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    LaunchedEffect(recording) {
+        secs = 0
+        while (recording) { delay(250); secs = rec.elapsed(); if (secs >= 60) finishRec(true) }
+    }
+    DisposableEffect(peer) { onDispose { rec.cancel(); VP.stop() } }
     LaunchedEffect(peer) {
         while (true) {
             try {
@@ -725,22 +826,35 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     val exit: (() -> Unit)? = if (isG) ({ confirm = true }) else null
     val hz = remember { HazeState() }
     val useHaze = T.fHead || T.fInput
-    if (!T.fHead) Head(name, onBack, true, isG, exit)
+    val avF = PS.fill(peer)
+    val info: (() -> Unit)? = if (!isG) ({ showInfo = true }) else null
+    if (showInfo) {
+        Dialog(onDismissRequest = { showInfo = false }) {
+            val bio = PS.map[peer]?.bio ?: ""
+            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Ava(Modifier.width(96.dp), false, avF)
+                Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = T.txt)
+                Text("@" + nick, color = T.muted)
+                if (bio.isNotBlank()) Text(bio, color = T.txt, textAlign = TextAlign.Center)
+            }
+        }
+    }
+    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info)
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
-            if (T.blurBg) Wallpaper()
             LazyColumn(Modifier.fillMaxSize(), state = ls,
                 contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
-                items(msgs, key = { it.k }) { Bubble(it) }
+                items(msgs, key = { it.k }) { Bubble(it, peer) }
             }
         }
-        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz) }
-        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz) }
+        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info) }
+        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }) }
     }
     if (!T.fInput) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
-        InputBar(txt, { txt = it }, ::send, false)
+        InputBar(txt, { txt = it }, ::send, false, null, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) })
     }
 }
 
@@ -823,28 +937,30 @@ fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Boolean, hz: HazeState? = null) {
+fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Boolean, hz: HazeState? = null,
+             recording: Boolean = false, secs: Int = 0, onMic: () -> Unit = {}, onCancelRec: () -> Unit = {}, onSendRec: () -> Unit = {}) {
     val active = txt.isNotBlank()
-    val sk by animateFloatAsState(if (active) 1f else 0.88f, spring(dampingRatio = 0.5f, stiffness = 400f), label = "send")
     val shape = RoundedCornerShape(28.dp)
+    val pulse by rememberInfiniteTransition(label = "rec").animateFloat(0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p")
     Row(Modifier.fillMaxWidth().then(
         if (float) Modifier.padding(10.dp).then(if (hz != null) Modifier.hazeChild(state = hz, shape = shape).clip(shape).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(shape).background(T.glass)).border(1.dp, T.glassLine, shape).padding(6.dp)
         else Modifier.padding(10.dp)), verticalAlignment = Alignment.CenterVertically) {
-        Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
-        Spacer(Modifier.width(10.dp))
-        Box(Modifier.size(48.dp).graphicsLayer { scaleX = sk; scaleY = sk }.then(if (active) Modifier.press { onSend() } else Modifier)
-            .clip(CircleShape).background(if (active) T.fire else SolidColor(T.other)), contentAlignment = Alignment.Center) {
-            Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = if (active) ON_FIRE else T.muted)
+        if (recording) {
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(12.dp).graphicsLayer { alpha = pulse }.clip(CircleShape).background(Color(0xFFE8321F)))
+            Spacer(Modifier.width(10.dp))
+            Text("Запись  %d:%02d".format(secs / 60, secs % 60), color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text("Отмена", color = T.muted, fontWeight = FontWeight.Bold, modifier = Modifier.press(onCancelRec).padding(12.dp))
+            Box(Modifier.size(48.dp).press(onSendRec).clip(CircleShape).background(T.fire), contentAlignment = Alignment.Center) {
+                Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
+            }
+        } else {
+            Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(T.fire), contentAlignment = Alignment.Center) {
+                Text(if (active) "➤" else "🎤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
+            }
         }
-    }
-}
-
-@Composable
-fun Wallpaper() {
-    Box(Modifier.fillMaxSize().background(T.bg)) {
-        Box(Modifier.size(340.dp).offset(x = (-90).dp, y = (-40).dp).background(Brush.radialGradient(listOf(T.a1.copy(alpha = 0.55f), Color.Transparent))))
-        Box(Modifier.align(Alignment.CenterEnd).size(380.dp).offset(x = 110.dp).background(Brush.radialGradient(listOf(T.a2.copy(alpha = 0.45f), Color.Transparent))))
-        Box(Modifier.align(Alignment.BottomStart).size(360.dp).offset(x = (-60).dp, y = 90.dp).background(Brush.radialGradient(listOf(T.pal[T.accent][0].copy(alpha = 0.5f), Color.Transparent))))
     }
 }
 
@@ -870,5 +986,111 @@ fun PrivacyBlock(title: String, text: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 16.sp)
         Text(text, color = T.muted)
+    }
+}
+
+object VP {
+    var playing by mutableStateOf("")
+    var prog by mutableStateOf(0f)
+    private var mp: MediaPlayer? = null
+
+    fun stop() {
+        val p = mp; mp = null
+        try { p?.stop() } catch (e: Exception) {}
+        try { p?.release() } catch (e: Exception) {}
+        playing = ""; prog = 0f
+    }
+
+    fun start(path: String, id: String) {
+        stop()
+        val p = MediaPlayer()
+        try {
+            p.setDataSource(path); p.prepare()
+            p.setOnCompletionListener { stop() }
+            p.start(); mp = p; playing = id
+        } catch (e: Exception) { try { p.release() } catch (x: Exception) {} }
+    }
+
+    fun tick() {
+        val p = mp ?: return
+        try { prog = if (p.duration > 0) p.currentPosition.toFloat() / p.duration else 0f } catch (e: Exception) {}
+    }
+}
+
+class Recorder(private val ctx: Context) {
+    private var mr: MediaRecorder? = null
+    private var file: File? = null
+    private var t0 = 0L
+
+    fun start(): Boolean {
+        cancel()
+        return try {
+            val f = File(ctx.cacheDir, "rec" + System.currentTimeMillis() + ".m4a")
+            @Suppress("DEPRECATION")
+            val r = if (android.os.Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else MediaRecorder()
+            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1); r.setAudioSamplingRate(16000); r.setAudioEncodingBitRate(24000)
+            r.setOutputFile(f.absolutePath)
+            r.prepare(); r.start()
+            mr = r; file = f; t0 = System.currentTimeMillis()
+            true
+        } catch (e: Exception) { cancel(); false }
+    }
+
+    fun elapsed(): Int = ((System.currentTimeMillis() - t0) / 1000).toInt()
+
+    fun stop(): Pair<ByteArray, Int>? {
+        val r = mr ?: return null
+        val f = file
+        val dur = elapsed()
+        mr = null; file = null
+        return try {
+            r.stop(); r.release()
+            val b = f!!.readBytes(); f.delete()
+            Pair(b, dur)
+        } catch (e: Exception) {
+            try { r.release() } catch (x: Exception) {}
+            f?.delete()
+            null
+        }
+    }
+
+    fun cancel() {
+        val r = mr; val f = file
+        mr = null; file = null
+        try { r?.stop() } catch (e: Exception) {}
+        try { r?.release() } catch (e: Exception) {}
+        f?.delete()
+    }
+}
+
+@Composable
+fun VoiceRow(m: Msg, peer: String) {
+    val ctx = LocalContext.current
+    val sc = rememberCoroutineScope()
+    val on = VP.playing == m.v
+    val fg = if (m.mine) ON_FIRE else T.txt
+    LaunchedEffect(on) { while (on) { VP.tick(); delay(100) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).press {
+            if (on) VP.stop() else sc.launch {
+                try {
+                    val f = File(ctx.cacheDir, m.v + ".m4a")
+                    if (!f.exists()) withContext(Dispatchers.IO) { f.writeBytes(Net.voice(peer, m.v)) }
+                    VP.start(f.absolutePath, m.v)
+                } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
+            }
+        }.clip(CircleShape).background(fg.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+            Text(if (on) "❚❚" else "▶", color = fg, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.width(130.dp).height(5.dp).clip(CircleShape).background(fg.copy(alpha = 0.2f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(if (on) VP.prog.coerceIn(0f, 1f) else 0f).background(fg))
+            }
+            Text("%d:%02d".format(m.d / 60, m.d % 60), color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
+        }
     }
 }
