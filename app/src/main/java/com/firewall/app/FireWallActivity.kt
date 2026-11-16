@@ -88,6 +88,16 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.ContentScale
+import java.io.ByteArrayOutputStream
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -149,10 +159,12 @@ fun netFail() { NS.s = 3 }
 
 data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "", val v: String = "", val d: Int = 0)
 
-data class Prof(val dn: String, val bio: String, val col: Int)
+data class Prof(val dn: String, val bio: String, val col: Int, val av: Long = 0)
 
 object PS {
     var map by mutableStateOf(mapOf<String, Prof>())
+    var imgs by mutableStateOf(mapOf<String, ImageBitmap>())
+    var ver = mapOf<String, Long>()
     val cols = listOf(Color(0xFFFFC9A8), Color(0xFFFFE08A), Color(0xFFFFB3B3), Color(0xFFB8E6C1), Color(0xFFB3DEFF), Color(0xFFD4C2FF), Color(0xFFFFC2E2), Color(0xFFDDDDDD))
     fun fill(id: String): Color? { val c = map[id]?.col ?: -1; return if (c in cols.indices) cols[c] else null }
 }
@@ -277,11 +289,21 @@ object Net {
         val r = api("GET", "profiles/$u")
         if (r.trim() == "null") return null
         val o = JSONObject(r)
-        return Prof(o.optString("dn"), o.optString("bio"), o.optInt("col", -1))
+        return Prof(o.optString("dn"), o.optString("bio"), o.optInt("col", -1), o.optLong("av"))
     }
 
     fun saveProfile(p: Prof) {
-        api("PUT", "profiles/$uid", JSONObject().put("dn", p.dn).put("bio", p.bio).put("col", p.col).toString())
+        api("PUT", "profiles/$uid", JSONObject().put("dn", p.dn).put("bio", p.bio).put("col", p.col).put("av", p.av).toString())
+    }
+
+    fun avatar(u: String): ByteArray {
+        val r = api("GET", "avatars/$u").trim().trim('"').replace("\\/", "/")
+        return android.util.Base64.decode(r, android.util.Base64.NO_WRAP)
+    }
+
+    fun saveAvatar(data: ByteArray?) {
+        if (data == null) api("DELETE", "avatars/$uid")
+        else api("PUT", "avatars/$uid", "\"" + android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP) + "\"")
     }
 
     fun leaveGroup(gid: String) {
@@ -306,6 +328,23 @@ object Net {
     fun send(peer: String, t: String) {
         api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", t).put("ts", System.currentTimeMillis()).toString())
     }
+}
+
+fun loadAvatar(ctx: Context, uri: Uri): ByteArray? {
+    try {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        var sample = 1
+        while (o.outWidth / (sample * 2) >= 320 && o.outHeight / (sample * 2) >= 320) sample *= 2
+        val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) } ?: return null
+        val side = minOf(bmp.width, bmp.height)
+        val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
+        val out = Bitmap.createScaledBitmap(sq, 160, 160, true)
+        val bo = ByteArrayOutputStream()
+        out.compress(Bitmap.CompressFormat.JPEG, 80, bo)
+        return bo.toByteArray()
+    } catch (e: Exception) { return null }
 }
 
 fun clean(s: String) = s.lowercase().filter { it in 'a'..'z' || it in 'а'..'я' || it == 'ё' || it in '0'..'9' || it == '_' }.take(20)
@@ -341,7 +380,12 @@ fun Modifier.press(onClick: () -> Unit): Modifier = composed {
 }
 
 @Composable
-fun Ava(m: Modifier, group: Boolean = false, fill: Color? = null) {
+fun Ava(m: Modifier, group: Boolean = false, fill: Color? = null, img: ImageBitmap? = null) {
+    if (img != null) {
+        Image(bitmap = img, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = m.aspectRatio(1f).clip(CircleShape).border(3.dp, T.avaRing, CircleShape))
+        return
+    }
     Canvas(m.aspectRatio(1f)) {
         val s = size.width / 100f
         val fg = if (fill != null) Color(0xFF3A2A25) else T.avaFg
@@ -379,13 +423,13 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null) {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null, avImg: ImageBitmap? = null) {
     Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
         .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", fontSize = 38.sp, color = T.txt, modifier = Modifier.press(onBack).padding(horizontal = 12.dp))
-            if (ava) { Ava(Modifier.width(40.dp).then(if (onInfo != null) Modifier.press(onInfo) else Modifier), group, avFill); Spacer(Modifier.width(10.dp)) }
+            Box(Modifier.press(onBack).padding(horizontal = 12.dp, vertical = 8.dp)) { Ic("back", T.txt, Modifier.size(22.dp)) }
+            if (ava) { Ava(Modifier.width(40.dp).then(if (onInfo != null) Modifier.press(onInfo) else Modifier), group, avFill, avImg); Spacer(Modifier.width(10.dp)) }
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (onExit != null) {
                 Spacer(Modifier.weight(1f))
@@ -483,6 +527,15 @@ fun Main(sp: SharedPreferences) {
             val ids = contacts.keys.toList() + Net.uid
             val got = withContext(Dispatchers.IO) { ids.mapNotNull { u -> try { Net.profile(u)?.let { u to it } } catch (e: Exception) { null } }.toMap() }
             PS.map = PS.map + got
+            for ((u, pr) in got) {
+                if (pr.av > 0 && PS.ver[u] != pr.av) {
+                    try {
+                        val bytes = withContext(Dispatchers.IO) { Net.avatar(u) }
+                        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (bmp != null) { PS.imgs = PS.imgs + (u to bmp.asImageBitmap()); PS.ver = PS.ver + (u to pr.av) }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+                } else if (pr.av == 0L && PS.imgs.containsKey(u)) { PS.imgs = PS.imgs - u; PS.ver = PS.ver - u }
+            }
             delay(20000)
         }
     }
@@ -519,7 +572,7 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                                     Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
                                         contentAlignment = Alignment.Center) {
                                         if (id != null) {
-                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"), PS.fill(id))
+                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
                                             Text(contacts[id] ?: "", color = T.txt, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                                 modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp, vertical = 3.dp))
@@ -554,8 +607,8 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                     LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
                     Column(Modifier.graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(0f, 0f) }
                         .width(230.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
-                        MenuItem("+", "Добавить друга") { menu = false; openSheet("add") }
-                        MenuItem("👥", "Создать группу") { menu = false; openSheet("group") }
+                        MenuItem("plus", "Добавить друга") { menu = false; openSheet("add") }
+                        MenuItem("group", "Создать группу") { menu = false; openSheet("group") }
                     }
                 }
             }
@@ -564,11 +617,11 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
         Row(Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(topEnd = 30.dp, bottomStart = 30.dp)).background(Color(0xFF120805)),
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("me") }, contentAlignment = Alignment.Center) {
-                Ava(Modifier.width(70.dp))
+                Ava(Modifier.width(70.dp), false, PS.fill(Net.uid), PS.imgs[Net.uid])
                 Text("YOU", color = T.a1, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
             }
             Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("cog") }, contentAlignment = Alignment.Center) {
-                Text("⚙", fontSize = 56.sp, color = Color(0xFFB08F80))
+                Ic("gear", Color(0xFFB08F80), Modifier.size(60.dp))
             }
         }
         Text("FireWall", color = T.a1, fontSize = 38.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
@@ -626,11 +679,11 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                     contacts.entries.sortedBy { it.value }.forEach { (id, name) ->
                         val on = id in sel
                         Row(Modifier.fillMaxWidth().press { sel = if (on) sel - id else sel + id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Ava(Modifier.width(40.dp))
+                            Ava(Modifier.width(40.dp), false, PS.fill(id), PS.imgs[id])
                             Spacer(Modifier.width(12.dp))
                             Text(name, color = T.txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                             Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) T.fire else SolidColor(Color.Transparent)).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
-                                if (on) Text("✓", color = ON_FIRE, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                if (on) Ic("check", ON_FIRE, Modifier.size(16.dp))
                             }
                         }
                     }
@@ -662,12 +715,12 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "privacy" -> {
             Head("Конфиденциальность", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание и цвет аватарки из профиля видят ваши друзья.")
+                PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание, цвет и фото профиля видят ваши друзья. Фото хранится в сжатом виде в той же базе.")
                 PrivacyBlock("Переписка", "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт.")
                 PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.4.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.5.")
             }
         }
         "me" -> {
@@ -677,9 +730,42 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             var col by remember { mutableStateOf(mine?.col ?: -1) }
             var msg by remember { mutableStateOf("") }
             val sc = rememberCoroutineScope()
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                if (uri != null) sc.launch {
+                    msg = "Загружаем фото…"
+                    try {
+                        val data = withContext(Dispatchers.IO) { loadAvatar(ctx, uri) }
+                        if (data == null) { msg = "Не удалось открыть фото" } else {
+                            withContext(Dispatchers.IO) { Net.saveAvatar(data) }
+                            val av = System.currentTimeMillis()
+                            val bmp = BitmapFactory.decodeByteArray(data, 0, data.size)
+                            PS.imgs = PS.imgs + (Net.uid to bmp.asImageBitmap())
+                            val cur = PS.map[Net.uid]
+                            val pr = Prof(cur?.dn ?: dn.trim(), cur?.bio ?: bio.trim(), cur?.col ?: col, av)
+                            withContext(Dispatchers.IO) { Net.saveProfile(pr) }
+                            PS.map = PS.map + (Net.uid to pr); PS.ver = PS.ver + (Net.uid to av)
+                            msg = "Фото обновлено"
+                        }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                }
+            }
             Head("Профиль", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Ava(Modifier.width(110.dp), false, if (col in PS.cols.indices) PS.cols[col] else null)
+                Ava(Modifier.width(110.dp), false, if (col in PS.cols.indices) PS.cols[col] else null, PS.imgs[Net.uid])
+                GradBtn("Выбрать фото") { picker.launch("image/*") }
+                if (PS.imgs.containsKey(Net.uid)) Text("Убрать фото", color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press {
+                    sc.launch {
+                        try {
+                            withContext(Dispatchers.IO) { Net.saveAvatar(null) }
+                            PS.imgs = PS.imgs - Net.uid; PS.ver = PS.ver - Net.uid
+                            val cur = PS.map[Net.uid]
+                            val pr = Prof(cur?.dn ?: dn.trim(), cur?.bio ?: bio.trim(), cur?.col ?: col, 0L)
+                            withContext(Dispatchers.IO) { Net.saveProfile(pr) }
+                            PS.map = PS.map + (Net.uid to pr)
+                            msg = "Фото удалено"
+                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                    }
+                }.padding(8.dp))
                 Text("@" + Net.nick, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = T.txt)
                 Text("Ник менять нельзя: по нему вас находят друзья.", color = T.muted, textAlign = TextAlign.Center)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -694,10 +780,10 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                     msg = "Сохраняем…"
                     sc.launch {
                         try {
-                            val pr = Prof(dn.trim(), bio.trim(), col)
+                            val pr = Prof(dn.trim(), bio.trim(), col, PS.map[Net.uid]?.av ?: 0L)
                             withContext(Dispatchers.IO) { Net.saveProfile(pr) }
                             PS.map = PS.map + (Net.uid to pr)
-                            msg = "Сохранено ✓"
+                            msg = "Сохранено"
                         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
                     }
                 }
@@ -713,7 +799,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 }
                 NavRow("Персонализация чатов") { onNav("pers") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.4. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.5. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -833,14 +919,14 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             val bio = PS.map[peer]?.bio ?: ""
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Ava(Modifier.width(96.dp), false, avF)
+                Ava(Modifier.width(96.dp), false, avF, PS.imgs[peer])
                 Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = T.txt)
                 Text("@" + nick, color = T.muted)
                 if (bio.isNotBlank()) Text(bio, color = T.txt, textAlign = TextAlign.Center)
             }
         }
     }
-    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info)
+    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info, PS.imgs[peer])
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
@@ -849,7 +935,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                 items(msgs, key = { it.k }) { Bubble(it, peer) }
             }
         }
-        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info) }
+        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer]) }
         if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }) }
     }
     if (!T.fInput) {
@@ -930,7 +1016,7 @@ fun NetRetry(onRetry: () -> Unit) {
 @Composable
 fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(icon, fontSize = 20.sp, color = T.a1, fontWeight = FontWeight.ExtraBold)
+        Ic(icon, T.a1, Modifier.size(24.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, fontWeight = FontWeight.ExtraBold, color = T.txt)
     }
@@ -951,14 +1037,14 @@ fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Bo
             Spacer(Modifier.width(10.dp))
             Text("Запись  %d:%02d".format(secs / 60, secs % 60), color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Text("Отмена", color = T.muted, fontWeight = FontWeight.Bold, modifier = Modifier.press(onCancelRec).padding(12.dp))
-            Box(Modifier.size(48.dp).press(onSendRec).clip(CircleShape).background(T.fire), contentAlignment = Alignment.Center) {
-                Text("➤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
+            Box(Modifier.size(48.dp).press(onSendRec).clip(CircleShape).background(T.pal[T.accent][0]).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                Ic("send", ON_FIRE, Modifier.size(24.dp))
             }
         } else {
             Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(T.fire), contentAlignment = Alignment.Center) {
-                Text(if (active) "➤" else "🎤", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
+            Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(if (active) T.pal[T.accent][0] else T.a1).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                Ic(if (active) "send" else "mic", ON_FIRE, Modifier.size(24.dp))
             }
         }
     }
@@ -977,7 +1063,7 @@ fun NavRow(label: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(16.dp)).background(T.other).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-        Text("›", color = T.muted, fontSize = 24.sp)
+        Ic("next", T.muted, Modifier.size(20.dp))
     }
 }
 
@@ -1083,7 +1169,7 @@ fun VoiceRow(m: Msg, peer: String) {
                 } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
             }
         }.clip(CircleShape).background(fg.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Text(if (on) "❚❚" else "▶", color = fg, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            Ic(if (on) "pause" else "play", fg, Modifier.size(18.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1091,6 +1177,53 @@ fun VoiceRow(m: Msg, peer: String) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (on) VP.prog.coerceIn(0f, 1f) else 0f).background(fg))
             }
             Text("%d:%02d".format(m.d / 60, m.d % 60), color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
+        }
+    }
+}
+
+@Composable
+fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
+    Canvas(mod) {
+        val k = size.width / 24f
+        val w = 2.8f * k
+        val rc = StrokeCap.Round
+        fun pt(x: Float, y: Float) = Offset(x * k, y * k)
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, sw: Float = w) = drawLine(color, pt(x1, y1), pt(x2, y2), sw, rc)
+        fun poly(vararg p: Float, sw: Float = w) {
+            val path = Path().apply { moveTo(p[0] * k, p[1] * k); var i = 2; while (i < p.size) { lineTo(p[i] * k, p[i + 1] * k); i += 2 } }
+            drawPath(path, color, style = Stroke(sw, cap = rc, join = StrokeJoin.Round))
+        }
+        when (kind) {
+            "send" -> drawPath(Path().apply { moveTo(3f * k, 3f * k); lineTo(21.5f * k, 12f * k); lineTo(3f * k, 21f * k); lineTo(8f * k, 12f * k); close() }, color)
+            "mic" -> {
+                drawRoundRect(color, pt(8.5f, 2f), Size(7f * k, 13f * k), CornerRadius(3.5f * k))
+                drawArc(color, 0f, 180f, false, pt(5f, 6.5f), Size(14f * k, 11.5f * k), style = Stroke(w, cap = rc))
+                line(12f, 18f, 12f, 21.5f)
+                line(8f, 21.5f, 16f, 21.5f)
+            }
+            "plus" -> { line(12f, 4.5f, 12f, 19.5f, 3.2f * k); line(4.5f, 12f, 19.5f, 12f, 3.2f * k) }
+            "group" -> {
+                drawCircle(color, 3.4f * k, pt(8.5f, 8f))
+                drawCircle(color, 2.8f * k, pt(16.5f, 9f))
+                drawPath(Path().apply { moveTo(2.5f * k, 20f * k); cubicTo(2.5f * k, 15f * k, 5.5f * k, 13.5f * k, 8.5f * k, 13.5f * k); cubicTo(11.5f * k, 13.5f * k, 14.5f * k, 15f * k, 14.5f * k, 20f * k); close() }, color)
+                drawPath(Path().apply { moveTo(15f * k, 20f * k); cubicTo(15f * k, 16.5f * k, 16.5f * k, 14.5f * k, 18.5f * k, 14.5f * k); cubicTo(20.5f * k, 14.5f * k, 22f * k, 16.5f * k, 22f * k, 20f * k); close() }, color)
+            }
+            "gear" -> {
+                for (i in 0 until 8) {
+                    val a = i * PI / 4
+                    val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+                    line(12f + ca * 6.8f, 12f + sa * 6.8f, 12f + ca * 10f, 12f + sa * 10f, 3.6f * k)
+                }
+                drawCircle(color, 6f * k, pt(12f, 12f), style = Stroke(3f * k))
+            }
+            "play" -> drawPath(Path().apply { moveTo(7f * k, 4.5f * k); lineTo(19.5f * k, 12f * k); lineTo(7f * k, 19.5f * k); close() }, color)
+            "pause" -> {
+                drawRoundRect(color, pt(6f, 4.5f), Size(4.2f * k, 15f * k), CornerRadius(1.5f * k))
+                drawRoundRect(color, pt(13.8f, 4.5f), Size(4.2f * k, 15f * k), CornerRadius(1.5f * k))
+            }
+            "back" -> poly(15f, 4.5f, 7.5f, 12f, 15f, 19.5f, sw = 3f * k)
+            "next" -> poly(9f, 4.5f, 16.5f, 12f, 9f, 19.5f, sw = 3f * k)
+            "check" -> poly(5f, 12.5f, 10f, 17.5f, 19f, 7f, sw = 3.4f * k)
         }
     }
 }
