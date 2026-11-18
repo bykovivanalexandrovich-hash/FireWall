@@ -88,6 +88,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.ui.text.style.TextGeometricTransform
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -152,6 +154,9 @@ fun saveUi(sp: SharedPreferences) {
     sp.edit().putBoolean("fi", T.fInput).putBoolean("fh", T.fHead).putBoolean("bb", T.blurBg).putBoolean("gb", T.gBub).putInt("accent", T.accent).apply()
 }
 val ON_FIRE = Color(0xFF2B140C)
+
+val WIDE = FontFamily(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL))
+val WIDE_STYLE = TextStyle(fontFamily = WIDE, letterSpacing = 0.4.sp, textGeometricTransform = TextGeometricTransform(scaleX = 1.12f))
 
 object NS { var s by mutableStateOf(1) }
 fun netOk() { if (NS.s == 1 || NS.s == 3) NS.s = 2 }
@@ -409,7 +414,7 @@ fun Ava(m: Modifier, group: Boolean = false, fill: Color? = null, img: ImageBitm
 fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifier, onGo: () -> Unit = {}, password: Boolean = false, plain: Boolean = false) {
     Box((if (plain) mod else mod.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))).padding(horizontal = 16.dp, vertical = 12.dp)) {
         if (v.isEmpty()) Text(hint, color = T.muted, fontSize = 16.sp)
-        BasicTextField(v, onV, singleLine = true, textStyle = TextStyle(fontSize = 16.sp, color = T.txt),
+        BasicTextField(v, onV, singleLine = true, textStyle = WIDE_STYLE.merge(TextStyle(fontSize = 16.sp, color = T.txt)),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { onGo() }),
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None, modifier = Modifier.fillMaxWidth())
@@ -451,10 +456,12 @@ fun App(sp: SharedPreferences) {
         }
     }
     var logged by remember { mutableStateOf(Net.uid.isNotEmpty()) }
+    ProvideTextStyle(WIDE_STYLE) {
     if (!logged) Login {
         sp.edit().putString("uid", Net.uid).putString("refresh", Net.refresh).putString("nick", Net.nick).apply()
         logged = true
     } else Main(sp)
+    }
 }
 
 @Composable
@@ -487,7 +494,7 @@ fun Login(onDone: () -> Unit) {
         }
     }
     Column(Modifier.fillMaxSize().background(T.bg).padding(28.dp), verticalArrangement = Arrangement.Center) {
-        Text("FireWall", color = T.a1, fontSize = 52.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold)
+        Text("FireWall", color = T.a1, fontSize = 52.sp, fontFamily = WIDE)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))) {
             listOf(true to "Регистрация", false to "Вход").forEach { (mode, label) ->
@@ -618,13 +625,12 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("me") }, contentAlignment = Alignment.Center) {
                 Ava(Modifier.width(70.dp), false, PS.fill(Net.uid), PS.imgs[Net.uid])
-                Text("YOU", color = T.a1, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
             }
             Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("cog") }, contentAlignment = Alignment.Center) {
                 Ic("gear", Color(0xFFB08F80), Modifier.size(60.dp))
             }
         }
-        Text("FireWall", color = T.a1, fontSize = 38.sp, fontFamily = FontFamily.Cursive, fontWeight = FontWeight.Bold,
+        Text("FireWall", color = T.a1, fontSize = 38.sp, fontFamily = WIDE,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 26.dp))
     }
 }
@@ -649,7 +655,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             }
             Head("Добавить друга", onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Введите ник друга. Свой ник можно посмотреть в разделе «YOU».", color = T.txt)
+                Text("Введите ник друга. Свой ник можно посмотреть в профиле: нажми на свою аватарку слева внизу.", color = T.txt)
                 Field(n, { n = it }, "ник", Modifier.fillMaxWidth(), ::add)
                 GradBtn("Добавить") { add() }
                 Text(msg, color = T.muted)
@@ -720,7 +726,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.5.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.6.")
             }
         }
         "me" -> {
@@ -799,7 +805,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 }
                 NavRow("Персонализация чатов") { onNav("pers") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.5. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.6. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
