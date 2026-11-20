@@ -311,6 +311,10 @@ object Net {
         else api("PUT", "avatars/$uid", "\"" + android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP) + "\"")
     }
 
+    fun removeContact(u: String) {
+        api("DELETE", "users/$uid/contacts/$u")
+    }
+
     fun leaveGroup(gid: String) {
         api("DELETE", "groups/$gid/members/$uid")
         api("DELETE", "users/$uid/groups/$gid")
@@ -366,8 +370,6 @@ class FireWallActivity : ComponentActivity() {
         Net.nick = sp.getString("nick", "") ?: ""
         T.dark = sp.getBoolean("dark", false)
         T.accent = sp.getInt("accent", 0).coerceIn(0, T.pal.size - 1)
-        T.fInput = sp.getBoolean("fi", false); T.fHead = sp.getBoolean("fh", false)
-        T.blurBg = sp.getBoolean("bb", false); T.gBub = sp.getBoolean("gb", false)
         setContent { App(sp) }
     }
 }
@@ -428,7 +430,7 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null, avImg: ImageBitmap? = null) {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null, avImg: ImageBitmap? = null, exitLabel: String = "Выйти") {
     Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
         .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
@@ -438,7 +440,7 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = f
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (onExit != null) {
                 Spacer(Modifier.weight(1f))
-                Text("Выйти", color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 6.dp).padding(end = 44.dp))
+                Text(exitLabel, color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 6.dp).padding(end = 44.dp))
             }
         }
         if (!float) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
@@ -709,13 +711,21 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             .border(if (sel) 4.dp else 2.dp, if (sel) T.txt else T.ink, CircleShape))
                     }
                 }
-                Text("Интерфейс чатов", fontWeight = FontWeight.ExtraBold, color = T.txt)
-                val all = T.fInput && T.fHead && T.gBub
-                ToggleRow("Стеклянный режим (всё сразу)", all) { val v = !all; T.fInput = v; T.fHead = v; T.gBub = v; saveUi(sp) }
-                ToggleRow("Плавающая строка ввода с размытием", T.fInput) { T.fInput = !T.fInput; saveUi(sp) }
-                ToggleRow("Плавающая шапка с размытием", T.fHead) { T.fHead = !T.fHead; saveUi(sp) }
-                ToggleRow("Стеклянные пузыри сообщений", T.gBub) { T.gBub = !T.gBub; saveUi(sp) }
-                Text("Изменения видны в открытом чате сразу.", color = T.muted)
+                Text("Цвет меняется сразу во всём приложении.", color = T.muted)
+            }
+        }
+        "log" -> {
+            Head("Логи обновлений", onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LogBlock("2.7", listOf("Удаление контакта: кнопка «Удалить» в шапке личного чата", "Убран стеклянный режим чатов", "Если у профиля есть фото, выбор цвета аватарки скрыт", "Раздел «Логи обновлений»"))
+                LogBlock("2.6", listOf("Жирный широкий шрифт во всём приложении", "Убрана подпись под иконкой профиля"))
+                LogBlock("2.5", listOf("Своё фото профиля", "Карточка профиля собеседника", "Значки вместо эмодзи"))
+                LogBlock("2.4", listOf("Голосовые сообщения (до 60 секунд)", "Редактирование профиля: имя, «О себе», цвет аватарки", "Убран цветной фон чата"))
+                LogBlock("2.3", listOf("Размытие под плавающими панелями чата"))
+                LogBlock("2.2", listOf("Персонализация: цвет приложения", "Экран «Конфиденциальность»", "Группы, меню «+», выход из группы", "Постоянная подпись: обновления ставятся поверх"))
+                LogBlock("2.1", listOf("Индикатор сети", "Тёмная тема", "Регистрация и вход по нику и паролю"))
+                LogBlock("2.0", listOf("Приложение переписано на Kotlin и Jetpack Compose", "Сетка друзей, личные чаты, анимации и вибрация"))
+                LogBlock("1.x", listOf("Первые версии на веб-странице: демо-чат и живая переписка"))
             }
         }
         "privacy" -> {
@@ -726,7 +736,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.6.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.7.")
             }
         }
         "me" -> {
@@ -774,7 +784,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 }.padding(8.dp))
                 Text("@" + Net.nick, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = T.txt)
                 Text("Ник менять нельзя: по нему вас находят друзья.", color = T.muted, textAlign = TextAlign.Center)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!PS.imgs.containsKey(Net.uid)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PS.cols.forEachIndexed { i, c ->
                         Box(Modifier.size(34.dp).press { col = if (col == i) -1 else i }.clip(CircleShape).background(c)
                             .border(if (col == i) 4.dp else 2.dp, if (col == i) T.txt else T.ink, CircleShape))
@@ -803,9 +813,10 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                     Text("Тёмная тема", fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
                     Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
                 }
-                NavRow("Персонализация чатов") { onNav("pers") }
+                NavRow("Персонализация") { onNav("pers") }
+                NavRow("Что нового (логи обновлений)") { onNav("log") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.6. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.7. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -897,25 +908,25 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         Dialog(onDismissRequest = { confirm = false }) {
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Выйти из группы «$name»?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
-                Text("Группа пропадёт из вашего списка, вернуться в неё будет нельзя.", color = T.muted)
+                Text("${if (peer.startsWith("g:")) "Выйти из группы" else "Удалить контакт"} «$name»?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
+                Text(if (peer.startsWith("g:")) "Группа пропадёт из вашего списка, вернуться в неё будет нельзя." else "Контакт пропадёт из вашего списка. Переписка в базе сохранится: если добавить его снова, она вернётся.", color = T.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f).press { confirm = false }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) { Text("Отмена", fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         confirm = false
                         sc.launch {
-                            try { withContext(Dispatchers.IO) { Net.leaveGroup(peer.substring(2)) }; left = true; onLeave() }
+                            try { withContext(Dispatchers.IO) { if (peer.startsWith("g:")) Net.leaveGroup(peer.substring(2)) else Net.removeContact(peer) }; left = true; onLeave() }
                             catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
                         }
                     }.clip(RoundedCornerShape(18.dp)).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center) { Text("Выйти", fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                        contentAlignment = Alignment.Center) { Text(if (peer.startsWith("g:")) "Выйти" else "Удалить", fontWeight = FontWeight.ExtraBold, color = Color.White) }
                 }
             }
         }
     }
     val isG = peer.startsWith("g:")
-    val exit: (() -> Unit)? = if (isG) ({ confirm = true }) else null
+    val exit: (() -> Unit)? = { confirm = true }
     val hz = remember { HazeState() }
     val useHaze = T.fHead || T.fInput
     val avF = PS.fill(peer)
@@ -932,7 +943,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             }
         }
     }
-    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info, PS.imgs[peer])
+    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить")
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
@@ -941,7 +952,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                 items(msgs, key = { it.k }) { Bubble(it, peer) }
             }
         }
-        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer]) }
+        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить") }
         if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }) }
     }
     if (!T.fInput) {
@@ -1231,5 +1242,13 @@ fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
             "next" -> poly(9f, 4.5f, 16.5f, 12f, 9f, 19.5f, sw = 3f * k)
             "check" -> poly(5f, 12.5f, 10f, 17.5f, 19f, 7f, sw = 3.4f * k)
         }
+    }
+}
+
+@Composable
+fun LogBlock(version: String, lines: List<String>) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Версия $version", fontWeight = FontWeight.ExtraBold, color = T.a1, fontSize = 16.sp)
+        lines.forEach { Text("• $it", color = T.txt) }
     }
 }
