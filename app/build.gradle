@@ -11,6 +11,13 @@ if (ksText.exists()) {
     ksFile.bytes = java.util.Base64.getMimeDecoder().decode(ksText.text.trim())
 }
 
+def ktSrc = new File(projectDir, "src/main/java/com/firewall/app/FireWallActivity.kt")
+def appVer = "0"
+if (ktSrc.exists()) {
+    def mm = (ktSrc.text =~ /APP_VERSION = "([^"]+)"/)
+    if (mm.find()) appVer = mm.group(1)
+}
+
 android {
     namespace 'com.firewall.app'
     compileSdk 34
@@ -19,7 +26,7 @@ android {
         minSdk 24
         targetSdk 34
         versionCode ((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() + 100)
-        versionName '2.3'
+        versionName appVer
     }
     signingConfigs {
         debug {
