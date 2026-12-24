@@ -88,6 +88,9 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import java.util.Calendar
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.ui.text.style.TextGeometricTransform
 import android.graphics.Bitmap
@@ -309,6 +312,19 @@ object Net {
     fun saveAvatar(data: ByteArray?) {
         if (data == null) api("DELETE", "avatars/$uid")
         else api("PUT", "avatars/$uid", "\"" + android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP) + "\"")
+    }
+
+    private fun rpath(peer: String) = if (peer.startsWith("g:")) "groups/${peer.substring(2)}/r" else "chats/${cid(peer)}/r"
+
+    fun reads(peer: String): Map<String, String> {
+        val r = api("GET", rpath(peer))
+        if (r.trim() == "null") return emptyMap()
+        val o = JSONObject(r)
+        return o.keys().asSequence().associateWith { o.optString(it) }
+    }
+
+    fun setRead(peer: String, key: String) {
+        api("PUT", rpath(peer) + "/" + uid, JSONObject.quote(key))
     }
 
     fun removeContact(u: String) {
@@ -717,6 +733,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "log" -> {
             Head("Логи обновлений", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LogBlock("2.8", listOf("Отметки о прочтении: одна галочка отправлено, две прочитано", "Даты над сообщениями: Сегодня, Вчера, день недели или дата", "Убрано время у каждого сообщения"))
                 LogBlock("2.7", listOf("Удаление контакта: кнопка «Удалить» в шапке личного чата", "Убран стеклянный режим чатов", "Если у профиля есть фото, выбор цвета аватарки скрыт", "Раздел «Логи обновлений»"))
                 LogBlock("2.6", listOf("Жирный широкий шрифт во всём приложении", "Убрана подпись под иконкой профиля"))
                 LogBlock("2.5", listOf("Своё фото профиля", "Карточка профиля собеседника", "Значки вместо эмодзи"))
@@ -732,11 +749,11 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             Head("Конфиденциальность", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание, цвет и фото профиля видят ваши друзья. Фото хранится в сжатом виде в той же базе.")
-                PrivacyBlock("Переписка", "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт.")
+                PrivacyBlock("Переписка", "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Участники чата видят отметку о прочтении сообщений. Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт.")
                 PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.7.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.8.")
             }
         }
         "me" -> {
@@ -816,7 +833,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 NavRow("Персонализация") { onNav("pers") }
                 NavRow("Что нового (логи обновлений)") { onNav("log") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.7. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.8. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -829,10 +846,10 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
 }
 
 @Composable
-fun Bubble(m: Msg, peer: String) {
+fun Bubble(m: Msg, peer: String, reads: Map<String, String>) {
+    val seen = m.mine && !m.k.startsWith("local") && reads.any { (u, k) -> u != Net.uid && k >= m.k }
     val a = remember { Animatable(0.8f) }
     LaunchedEffect(Unit) { a.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
-    val time = remember(m.ts) { SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(m.ts)) }
     Box(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 14.dp),
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 290.dp)
@@ -843,7 +860,7 @@ fun Bubble(m: Msg, peer: String) {
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             if (m.v.isNotEmpty()) VoiceRow(m, peer) else Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
-            Text(time, color = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f), fontSize = 10.sp, modifier = Modifier.align(Alignment.End))
+            if (m.mine) Ic(if (seen) "check2" else "check", ON_FIRE.copy(alpha = if (seen) 1f else 0.55f), Modifier.align(Alignment.End).size(16.dp))
         }
     }
 }
@@ -857,6 +874,9 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     var confirm by remember(peer) { mutableStateOf(false) }
     var left by remember(peer) { mutableStateOf(false) }
     var showInfo by remember(peer) { mutableStateOf(false) }
+    var reads by remember(peer) { mutableStateOf(mapOf<String, String>()) }
+    var wrote by remember(peer) { mutableStateOf("") }
+    val lo = LocalLifecycleOwner.current
     val ctx = LocalContext.current
     val rec = remember(peer) { Recorder(ctx) }
     var recording by remember(peer) { mutableStateOf(false) }
@@ -886,10 +906,17 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                 if (left) { delay(1500); continue }
                 val m = withContext(Dispatchers.IO) { Net.chat(peer) }
                 netOk()
+                val rd = withContext(Dispatchers.IO) { Net.reads(peer) }
+                if (rd != reads) reads = rd
+                val lastK = m.lastOrNull()?.k
+                if (lastK != null && wrote != lastK && (rd[Net.uid] ?: "") < lastK && lo.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    wrote = lastK
+                    withContext(Dispatchers.IO) { Net.setRead(peer, lastK) }
+                }
                 if (m != msgs) {
                     val grew = m.size > msgs.size
                     msgs = m
-                    if (grew && m.isNotEmpty()) ls.animateScrollToItem(m.size - 1)
+                    if (grew && m.isNotEmpty()) ls.animateScrollToItem(maxOf(0, buildRows(m).size - 1))
                 }
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
             delay(1500)
@@ -901,7 +928,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         val now = System.currentTimeMillis()
         msgs = msgs + Msg("local$now", true, t, now)
         sc.launch {
-            try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, msgs.size - 1)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
+            try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, buildRows(msgs).size - 1)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
         }
     }
     if (confirm) {
@@ -929,6 +956,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     val exit: (() -> Unit)? = { confirm = true }
     val hz = remember { HazeState() }
     val useHaze = T.fHead || T.fInput
+    val rows = remember(msgs) { buildRows(msgs) }
     val avF = PS.fill(peer)
     val info: (() -> Unit)? = if (!isG) ({ showInfo = true }) else null
     if (showInfo) {
@@ -949,7 +977,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
             LazyColumn(Modifier.fillMaxSize(), state = ls,
                 contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
-                items(msgs, key = { it.k }) { Bubble(it, peer) }
+                items(rows, key = { it.key }) { r -> if (r.msg != null) Bubble(r.msg, peer, reads) else DayChip(r.label) }
             }
         }
         if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить") }
@@ -1241,6 +1269,7 @@ fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
             "back" -> poly(15f, 4.5f, 7.5f, 12f, 15f, 19.5f, sw = 3f * k)
             "next" -> poly(9f, 4.5f, 16.5f, 12f, 9f, 19.5f, sw = 3f * k)
             "check" -> poly(5f, 12.5f, 10f, 17.5f, 19f, 7f, sw = 3.4f * k)
+            "check2" -> { poly(2f, 12.5f, 7f, 17.5f, 16f, 7f, sw = 3f * k); poly(8f, 14f, 12f, 17.5f, 21f, 7f, sw = 3f * k) }
         }
     }
 }
@@ -1250,5 +1279,46 @@ fun LogBlock(version: String, lines: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Версия $version", fontWeight = FontWeight.ExtraBold, color = T.a1, fontSize = 16.sp)
         lines.forEach { Text("• $it", color = T.txt) }
+    }
+}
+
+class ChatRow(val key: String, val msg: Msg?, val label: String = "")
+
+fun dayLabel(ts: Long): String {
+    val now = Calendar.getInstance()
+    val c = Calendar.getInstance().apply { timeInMillis = ts }
+    fun mid(x: Calendar): Long {
+        val y = x.clone() as Calendar
+        y.set(Calendar.HOUR_OF_DAY, 0); y.set(Calendar.MINUTE, 0); y.set(Calendar.SECOND, 0); y.set(Calendar.MILLISECOND, 0)
+        return y.timeInMillis
+    }
+    val d = Math.round((mid(now) - mid(c)) / 86400000.0).toInt()
+    val months = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
+    val days = listOf("Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
+    return when {
+        d <= 0 -> "Сегодня"
+        d == 1 -> "Вчера"
+        d < 7 -> days[c.get(Calendar.DAY_OF_WEEK) - 1]
+        c.get(Calendar.YEAR) == now.get(Calendar.YEAR) -> "${c.get(Calendar.DAY_OF_MONTH)} ${months[c.get(Calendar.MONTH)]}"
+        else -> "${c.get(Calendar.DAY_OF_MONTH)} ${months[c.get(Calendar.MONTH)]} ${c.get(Calendar.YEAR)} г."
+    }
+}
+
+fun buildRows(msgs: List<Msg>): List<ChatRow> {
+    val out = ArrayList<ChatRow>()
+    var last = ""
+    for (m in msgs) {
+        val c = Calendar.getInstance().apply { timeInMillis = m.ts }
+        val dk = "" + c.get(Calendar.YEAR) + "-" + c.get(Calendar.DAY_OF_YEAR)
+        if (dk != last) { last = dk; out.add(ChatRow("d" + m.k, null, dayLabel(m.ts))) }
+        out.add(ChatRow(m.k, m, ""))
+    }
+    return out
+}
+
+@Composable
+fun DayChip(label: String) {
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Text(label, color = T.muted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(T.other).padding(horizontal = 12.dp, vertical = 4.dp))
     }
 }
