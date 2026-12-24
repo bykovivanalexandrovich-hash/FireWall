@@ -158,6 +158,8 @@ fun saveUi(sp: SharedPreferences) {
 }
 val ON_FIRE = Color(0xFF2B140C)
 
+const val APP_VERSION = "2.9.1"
+
 object Blk { var set by mutableStateOf(setOf<String>()) }
 object Clr { var map by mutableStateOf(mapOf<String, String>()) }
 fun ck(p: String) = p.replace(":", "_")
@@ -498,10 +500,9 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = f
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.press(onBack).padding(horizontal = 12.dp, vertical = 8.dp)) { Ic("back", T.txt, Modifier.size(22.dp)) }
             if (ava) { Ava(Modifier.width(40.dp).then(if (onInfo != null) Modifier.press(onInfo) else Modifier), group, avFill, avImg); Spacer(Modifier.width(10.dp)) }
-            Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (onExit != null) {
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 8.dp).padding(end = 44.dp)) { Ic("dots", T.txt, Modifier.size(22.dp)) }
+                Box(Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 8.dp)) { Ic("dots", T.txt, Modifier.size(22.dp)) }
             }
         }
         if (!float) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
@@ -619,7 +620,7 @@ fun Main(sp: SharedPreferences) {
         AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }, contacts[shownChat] ?: "", names) }
         }
-        NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 14.dp)) { NS.s = 1; refresh() }
+        NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 62.dp)) { NS.s = 1; refresh() }
     }
 }
 
@@ -778,6 +779,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "log" -> {
             Head("Логи обновлений", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LogBlock("2.9.1", listOf("Кнопка меню чата стоит в правом верхнем углу", "Версия приложения подтягивается автоматически"))
                 LogBlock("2.9", listOf("Вернули время у каждого сообщения", "Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы", "Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех"))
                 LogBlock("2.8", listOf("Отметки о прочтении: одна галочка отправлено, две прочитано", "Даты над сообщениями: Сегодня, Вчера, день недели или дата", "Убрано время у каждого сообщения"))
                 LogBlock("2.7", listOf("Удаление контакта: кнопка «Удалить» в шапке личного чата", "Убран стеклянный режим чатов", "Если у профиля есть фото, выбор цвета аватарки скрыт", "Раздел «Логи обновлений»"))
@@ -799,7 +801,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.9.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия $APP_VERSION.")
             }
         }
         "me" -> {
@@ -879,7 +881,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 NavRow("Персонализация") { onNav("pers") }
                 NavRow("Что нового (логи обновлений)") { onNav("log") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.9. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall $APP_VERSION. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
