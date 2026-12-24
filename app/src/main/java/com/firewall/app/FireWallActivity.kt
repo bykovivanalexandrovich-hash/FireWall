@@ -158,6 +158,10 @@ fun saveUi(sp: SharedPreferences) {
 }
 val ON_FIRE = Color(0xFF2B140C)
 
+object Blk { var set by mutableStateOf(setOf<String>()) }
+object Clr { var map by mutableStateOf(mapOf<String, String>()) }
+fun ck(p: String) = p.replace(":", "_")
+
 val WIDE = FontFamily(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL))
 val WIDE_STYLE = TextStyle(fontFamily = WIDE, letterSpacing = 0.4.sp, textGeometricTransform = TextGeometricTransform(scaleX = 1.12f))
 
@@ -165,7 +169,7 @@ object NS { var s by mutableStateOf(1) }
 fun netOk() { if (NS.s == 1 || NS.s == 3) NS.s = 2 }
 fun netFail() { NS.s = 3 }
 
-data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "", val v: String = "", val d: Int = 0)
+data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "", val v: String = "", val d: Int = 0, val fw: String = "", val e: Boolean = false)
 
 data class Prof(val dn: String, val bio: String, val col: Int, val av: Long = 0)
 
@@ -281,11 +285,11 @@ object Net {
 
     private fun vpath(peer: String) = if (peer.startsWith("g:")) "gvoices/${peer.substring(2)}" else "voices/${cid(peer)}"
 
-    fun sendVoice(peer: String, data: ByteArray, dur: Int) {
+    fun sendVoice(peer: String, data: ByteArray, dur: Int, fw: String = "") {
         val id = "v" + System.currentTimeMillis() + (100..999).random()
         val b64 = android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)
         api("PUT", vpath(peer) + "/" + id, "\"" + b64 + "\"")
-        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", "").put("v", id).put("d", dur).put("ts", System.currentTimeMillis()).toString())
+        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", "").put("v", id).put("d", dur).put("fw", fw).put("ts", System.currentTimeMillis()).toString())
     }
 
     fun voice(peer: String, id: String): ByteArray {
@@ -327,6 +331,47 @@ object Net {
         api("PUT", rpath(peer) + "/" + uid, JSONObject.quote(key))
     }
 
+    fun forward(m: Msg, from: String, to: String, who: String) {
+        if (m.v.isNotEmpty()) sendVoice(to, voice(from, m.v), m.d, who) else send(to, m.t, who)
+    }
+
+    fun editMsg(peer: String, k: String, t: String) {
+        api("PUT", mpath(peer) + "/" + k + "/t", JSONObject.quote(t))
+        api("PUT", mpath(peer) + "/" + k + "/e", "true")
+    }
+
+    fun deleteMsg(peer: String, m: Msg) {
+        api("DELETE", mpath(peer) + "/" + m.k)
+        if (m.v.isNotEmpty()) api("DELETE", vpath(peer) + "/" + m.v)
+    }
+
+    fun hide(peer: String, k: String) { api("PUT", "users/$uid/hidden/${ck(peer)}/$k", "true") }
+
+    fun hiddenSet(peer: String): Set<String> {
+        val r = api("GET", "users/$uid/hidden/${ck(peer)}")
+        if (r.trim() == "null") return emptySet()
+        return JSONObject(r).keys().asSequence().toSet()
+    }
+
+    fun blocked(): Set<String> {
+        val r = api("GET", "users/$uid/blocked")
+        if (r.trim() == "null") return emptySet()
+        return JSONObject(r).keys().asSequence().toSet()
+    }
+
+    fun setBlocked(peer: String, on: Boolean) {
+        if (on) api("PUT", "users/$uid/blocked/$peer", "true") else api("DELETE", "users/$uid/blocked/$peer")
+    }
+
+    fun cleared(): Map<String, String> {
+        val r = api("GET", "users/$uid/cleared")
+        if (r.trim() == "null") return emptyMap()
+        val o = JSONObject(r)
+        return o.keys().asSequence().associateWith { o.optString(it) }
+    }
+
+    fun setCleared(peer: String, key: String) { api("PUT", "users/$uid/cleared/${ck(peer)}", JSONObject.quote(key)) }
+
     fun removeContact(u: String) {
         api("DELETE", "users/$uid/contacts/$u")
     }
@@ -346,12 +391,12 @@ object Net {
         val o = JSONObject(r)
         return o.keys().asSequence().sorted().map {
             val x = o.getJSONObject(it)
-            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"), x.optString("v"), x.optInt("d"))
+            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"), x.optString("v"), x.optInt("d"), x.optString("fw"), x.optBoolean("e"))
         }.toList()
     }
 
-    fun send(peer: String, t: String) {
-        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", t).put("ts", System.currentTimeMillis()).toString())
+    fun send(peer: String, t: String, fw: String = "") {
+        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", t).put("fw", fw).put("ts", System.currentTimeMillis()).toString())
     }
 }
 
@@ -456,7 +501,7 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = f
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (onExit != null) {
                 Spacer(Modifier.weight(1f))
-                Text(exitLabel, color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 6.dp).padding(end = 44.dp))
+                Box(Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 8.dp).padding(end = 44.dp)) { Ic("dots", T.txt, Modifier.size(22.dp)) }
             }
         }
         if (!float) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
@@ -544,7 +589,7 @@ fun Main(sp: SharedPreferences) {
     var shownSheet by remember { mutableStateOf("") }
     val names = contacts.mapValues { PS.map[it.key]?.dn?.ifBlank { null } ?: it.value } + groups.mapKeys { "g:" + it.key }
     val sc = rememberCoroutineScope()
-    fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; groups = withContext(Dispatchers.IO) { Net.groups() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
+    fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; groups = withContext(Dispatchers.IO) { Net.groups() }; Blk.set = withContext(Dispatchers.IO) { Net.blocked() }; Clr.map = withContext(Dispatchers.IO) { Net.cleared() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
     LaunchedEffect(Unit) { while (true) { refresh(); delay(5000) } }
     LaunchedEffect(NS.s) { if (NS.s == 2) { delay(1300); if (NS.s == 2) NS.s = 0 } }
     LaunchedEffect(contacts.keys.sorted().joinToString(",")) {
@@ -572,7 +617,7 @@ fun Main(sp: SharedPreferences) {
             Column(block) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }, { shownSheet = it; sheet = it }) }
         }
         AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }, contacts[shownChat] ?: "") }
+            Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }, contacts[shownChat] ?: "", names) }
         }
         NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 14.dp)) { NS.s = 1; refresh() }
     }
@@ -733,6 +778,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "log" -> {
             Head("Логи обновлений", onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LogBlock("2.9", listOf("Вернули время у каждого сообщения", "Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы", "Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех"))
                 LogBlock("2.8", listOf("Отметки о прочтении: одна галочка отправлено, две прочитано", "Даты над сообщениями: Сегодня, Вчера, день недели или дата", "Убрано время у каждого сообщения"))
                 LogBlock("2.7", listOf("Удаление контакта: кнопка «Удалить» в шапке личного чата", "Убран стеклянный режим чатов", "Если у профиля есть фото, выбор цвета аватарки скрыт", "Раздел «Логи обновлений»"))
                 LogBlock("2.6", listOf("Жирный широкий шрифт во всём приложении", "Убрана подпись под иконкой профиля"))
@@ -753,7 +799,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
                 PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
                 PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.8.")
+                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия 2.9.")
             }
         }
         "me" -> {
@@ -833,7 +879,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 NavRow("Персонализация") { onNav("pers") }
                 NavRow("Что нового (логи обновлений)") { onNav("log") }
                 NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall 2.8. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
+                Text("FireWall 2.9. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
                 GradBtn("Выйти из профиля") {
                     sp.edit().remove("uid").remove("refresh").remove("nick").apply()
                     Net.uid = ""; Net.refresh = ""; Net.nick = ""
@@ -846,7 +892,8 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
 }
 
 @Composable
-fun Bubble(m: Msg, peer: String, reads: Map<String, String>) {
+fun Bubble(m: Msg, peer: String, reads: Map<String, String>, onLong: (Msg) -> Unit) {
+    val time = remember(m.ts) { SimpleDateFormat("H:mm", Locale.getDefault()).format(Date(m.ts)) }
     val seen = m.mine && !m.k.startsWith("local") && reads.any { (u, k) -> u != Net.uid && k >= m.k }
     val a = remember { Animatable(0.8f) }
     LaunchedEffect(Unit) { a.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
@@ -857,16 +904,23 @@ fun Bubble(m: Msg, peer: String, reads: Map<String, String>) {
             .clip(RoundedCornerShape(16.dp))
             .background(if (m.mine) T.fire else SolidColor(if (T.gBub) T.glass else T.other))
             .then(if (T.gBub) Modifier.border(1.dp, T.glassLine, RoundedCornerShape(16.dp)) else Modifier)
+            .pointerInput(m) { detectTapGestures(onLongPress = { onLong(m) }) }
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            if (m.fw.isNotEmpty()) Text("Переслано от " + m.fw, color = if (m.mine) ON_FIRE else T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             if (m.v.isNotEmpty()) VoiceRow(m, peer) else Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
-            if (m.mine) Ic(if (seen) "check2" else "check", ON_FIRE.copy(alpha = if (seen) 1f else 0.55f), Modifier.align(Alignment.End).size(16.dp))
+            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                val mc = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f)
+                if (m.e) Text("изменено  ", color = mc, fontSize = 10.sp)
+                Text(time, color = mc, fontSize = 10.sp)
+                if (m.mine) { Spacer(Modifier.width(4.dp)); Ic(if (seen) "check2" else "check", ON_FIRE.copy(alpha = if (seen) 1f else 0.55f), Modifier.size(16.dp)) }
+            }
         }
     }
 }
 
 @Composable
-fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: () -> Unit, nick: String) {
+fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: () -> Unit, nick: String, targets: Map<String, String>) {
     var msgs by remember(peer) { mutableStateOf(listOf<Msg>()) }
     var txt by remember(peer) { mutableStateOf("") }
     val sc = rememberCoroutineScope()
@@ -877,6 +931,31 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     var reads by remember(peer) { mutableStateOf(mapOf<String, String>()) }
     var wrote by remember(peer) { mutableStateOf("") }
     val lo = LocalLifecycleOwner.current
+    var hidden by remember(peer) { mutableStateOf(setOf<String>()) }
+    var sel by remember(peer) { mutableStateOf<Msg?>(null) }
+    var editing by remember(peer) { mutableStateOf<Msg?>(null) }
+    var editText by remember(peer) { mutableStateOf("") }
+    var fwdMsg by remember(peer) { mutableStateOf<Msg?>(null) }
+    var menu by remember(peer) { mutableStateOf(false) }
+    var confirmClear by remember(peer) { mutableStateOf(false) }
+    val blocked = peer in Blk.set
+    fun vis(l: List<Msg>): List<Msg> {
+        val c = Clr.map[ck(peer)] ?: ""
+        val b = peer in Blk.set
+        return l.filter { it.k !in hidden && it.k > c && (!b || it.mine) }
+    }
+    fun toggleBlock() {
+        val on = peer !in Blk.set
+        Blk.set = if (on) Blk.set + peer else Blk.set - peer
+        sc.launch {
+            try { withContext(Dispatchers.IO) { Net.setBlocked(peer, on) } }
+            catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
+        }
+    }
+    LaunchedEffect(peer) {
+        try { hidden = withContext(Dispatchers.IO) { Net.hiddenSet(peer) } }
+        catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+    }
     val ctx = LocalContext.current
     val rec = remember(peer) { Recorder(ctx) }
     var recording by remember(peer) { mutableStateOf(false) }
@@ -909,14 +988,14 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                 val rd = withContext(Dispatchers.IO) { Net.reads(peer) }
                 if (rd != reads) reads = rd
                 val lastK = m.lastOrNull()?.k
-                if (lastK != null && wrote != lastK && (rd[Net.uid] ?: "") < lastK && lo.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                if (lastK != null && wrote != lastK && (rd[Net.uid] ?: "") < lastK && peer !in Blk.set && lo.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                     wrote = lastK
                     withContext(Dispatchers.IO) { Net.setRead(peer, lastK) }
                 }
                 if (m != msgs) {
                     val grew = m.size > msgs.size
                     msgs = m
-                    if (grew && m.isNotEmpty()) ls.animateScrollToItem(maxOf(0, buildRows(m).size - 1))
+                    if (grew && m.isNotEmpty()) ls.animateScrollToItem(maxOf(0, buildRows(vis(m)).size - 1))
                 }
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
             delay(1500)
@@ -928,7 +1007,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         val now = System.currentTimeMillis()
         msgs = msgs + Msg("local$now", true, t, now)
         sc.launch {
-            try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, buildRows(msgs).size - 1)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
+            try { withContext(Dispatchers.IO) { Net.send(peer, t) }; ls.animateScrollToItem(maxOf(0, buildRows(vis(msgs)).size - 1)) } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
         }
     }
     if (confirm) {
@@ -953,10 +1032,10 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         }
     }
     val isG = peer.startsWith("g:")
-    val exit: (() -> Unit)? = { confirm = true }
+    val exit: (() -> Unit)? = { menu = !menu }
     val hz = remember { HazeState() }
     val useHaze = T.fHead || T.fInput
-    val rows = remember(msgs) { buildRows(msgs) }
+    val rows = buildRows(vis(msgs))
     val avF = PS.fill(peer)
     val info: (() -> Unit)? = if (!isG) ({ showInfo = true }) else null
     if (showInfo) {
@@ -971,13 +1050,104 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             }
         }
     }
+    sel?.let { m ->
+        Dialog(onDismissRequest = { sel = null }) {
+            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(8.dp)) {
+                if (m.mine && m.v.isEmpty()) MenuItem("edit", "Редактировать") { sel = null; editText = m.t; editing = m }
+                MenuItem("forward", "Переслать") { sel = null; fwdMsg = m }
+                MenuItem("trash", "Удалить у себя") {
+                    sel = null; hidden = hidden + m.k
+                    sc.launch { try { withContext(Dispatchers.IO) { Net.hide(peer, m.k) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
+                }
+                if (m.mine) MenuItem("trash", "Удалить у всех") {
+                    sel = null; msgs = msgs.filter { it.k != m.k }
+                    sc.launch { try { withContext(Dispatchers.IO) { Net.deleteMsg(peer, m) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
+                }
+            }
+        }
+    }
+    editing?.let { m ->
+        Dialog(onDismissRequest = { editing = null }) {
+            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Редактировать сообщение", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
+                Field(editText, { editText = it }, "текст", Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).press { editing = null }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center) { Text("Отмена", fontWeight = FontWeight.ExtraBold, color = T.txt) }
+                    Box(Modifier.weight(1f).press {
+                        val t = editText.trim()
+                        editing = null
+                        if (t.isNotEmpty() && t != m.t) {
+                            msgs = msgs.map { if (it.k == m.k) it.copy(t = t, e = true) else it }
+                            sc.launch { try { withContext(Dispatchers.IO) { Net.editMsg(peer, m.k, t) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
+                        }
+                    }.clip(RoundedCornerShape(18.dp)).background(T.fire).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Сохранить", fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
+                    }
+                }
+            }
+        }
+    }
+    fwdMsg?.let { m ->
+        Dialog(onDismissRequest = { fwdMsg = null }) {
+            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Переслать в…", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp, modifier = Modifier.padding(6.dp))
+                Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                    targets.entries.sortedBy { it.value }.forEach { (id, nm) ->
+                        Row(Modifier.fillMaxWidth().press {
+                            fwdMsg = null
+                            val who = if (m.fw.isNotEmpty()) m.fw else if (m.mine) (PS.map[Net.uid]?.dn?.ifBlank { null } ?: Net.nick) else if (isG && m.n.isNotEmpty()) m.n else name
+                            sc.launch { try { withContext(Dispatchers.IO) { Net.forward(m, peer, id, who) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
+                        }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Ava(Modifier.width(36.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
+                            Spacer(Modifier.width(12.dp))
+                            Text(nm, color = T.txt, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        Dialog(onDismissRequest = { confirmClear = false }) {
+            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Очистить историю?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
+                Text("Сообщения исчезнут только у вас. У собеседников всё останется.", color = T.muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).press { confirmClear = false }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center) { Text("Отмена", fontWeight = FontWeight.ExtraBold, color = T.txt) }
+                    Box(Modifier.weight(1f).press {
+                        confirmClear = false
+                        val lk = msgs.lastOrNull { !it.k.startsWith("local") }?.k
+                        if (lk != null) {
+                            Clr.map = Clr.map + (ck(peer) to lk)
+                            sc.launch { try { withContext(Dispatchers.IO) { Net.setCleared(peer, lk) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
+                        }
+                    }.clip(RoundedCornerShape(18.dp)).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                        Text("Очистить", fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
     if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить")
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
             LazyColumn(Modifier.fillMaxSize(), state = ls,
                 contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
-                items(rows, key = { it.key }) { r -> if (r.msg != null) Bubble(r.msg, peer, reads) else DayChip(r.label) }
+                items(rows, key = { it.key }) { r -> if (r.msg != null) Bubble(r.msg, peer, reads) { sel = it } else DayChip(r.label) }
+            }
+        }
+        if (menu) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menu = false } }) {
+            val k = remember { Animatable(0.5f) }
+            LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
+            Column(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 12.dp)
+                .graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(1f, 0f) }
+                .width(250.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
+                if (!isG) MenuItem("block", if (blocked) "Разблокировать" else "Заблокировать") { menu = false; toggleBlock() }
+                MenuItem("clear", "Очистить историю") { menu = false; confirmClear = true }
+                MenuItem("trash", if (isG) "Выйти из группы" else "Удалить контакт") { menu = false; confirm = true }
             }
         }
         if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить") }
@@ -985,7 +1155,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     if (!T.fInput) {
         Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
-        InputBar(txt, { txt = it }, ::send, false, null, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) })
+        if (blocked) BlockedBar { toggleBlock() } else InputBar(txt, { txt = it }, ::send, false, null, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) })
     }
 }
 
@@ -1269,6 +1439,12 @@ fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
             "back" -> poly(15f, 4.5f, 7.5f, 12f, 15f, 19.5f, sw = 3f * k)
             "next" -> poly(9f, 4.5f, 16.5f, 12f, 9f, 19.5f, sw = 3f * k)
             "check" -> poly(5f, 12.5f, 10f, 17.5f, 19f, 7f, sw = 3.4f * k)
+            "dots" -> { drawCircle(color, 2.2f * k, pt(12f, 5f)); drawCircle(color, 2.2f * k, pt(12f, 12f)); drawCircle(color, 2.2f * k, pt(12f, 19f)) }
+            "block" -> { drawCircle(color, 8f * k, pt(12f, 12f), style = Stroke(w)); line(6.5f, 6.5f, 17.5f, 17.5f) }
+            "trash" -> { line(4.5f, 6.5f, 19.5f, 6.5f); poly(9f, 6.5f, 9f, 4f, 15f, 4f, 15f, 6.5f); poly(6.5f, 9f, 7.5f, 20f, 16.5f, 20f, 17.5f, 9f) }
+            "clear" -> { line(4f, 7f, 20f, 7f); line(4f, 12f, 14f, 12f); line(4f, 17f, 9f, 17f); line(16f, 15f, 21f, 20f); line(21f, 15f, 16f, 20f) }
+            "edit" -> { line(5.5f, 18.5f, 17.5f, 6.5f, 3.4f * k); line(4f, 21f, 12f, 21f) }
+            "forward" -> { poly(14f, 5.5f, 20.5f, 12f, 14f, 18.5f); line(20f, 12f, 4f, 12f) }
             "check2" -> { poly(2f, 12.5f, 7f, 17.5f, 16f, 7f, sw = 3f * k); poly(8f, 14f, 12f, 17.5f, 21f, 7f, sw = 3f * k) }
         }
     }
@@ -1320,5 +1496,13 @@ fun buildRows(msgs: List<Msg>): List<ChatRow> {
 fun DayChip(label: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
         Text(label, color = T.muted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(T.other).padding(horizontal = 12.dp, vertical = 4.dp))
+    }
+}
+
+@Composable
+fun BlockedBar(onUnblock: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Вы заблокировали этого человека. Его сообщения вам не показываются.", color = T.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        GradBtn("Разблокировать") { onUnblock() }
     }
 }
