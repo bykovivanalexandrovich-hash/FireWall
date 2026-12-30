@@ -160,7 +160,7 @@ fun saveUi(sp: SharedPreferences) {
 }
 val ON_FIRE = Color(0xFF2B140C)
 
-const val APP_VERSION = "2.10"
+const val APP_VERSION = "2.11"
 
 object Lang { var en by mutableStateOf(false) }
 
@@ -317,7 +317,27 @@ val EN: Map<String, String> = mapOf(
     "Сегодня" to "Today",
     "Вчера" to "Yesterday",
     " г." to "",
-    "Вы заблокировали этого человека. Его сообщения вам не показываются." to "You blocked this person. Their messages are not shown to you."
+    "Вы заблокировали этого человека. Его сообщения вам не показываются." to "You blocked this person. Their messages are not shown to you.",
+    "Условия использования" to "Terms of Use",
+    "Принятие условий" to "Acceptance of terms",
+    "Пользуясь FireWall, вы соглашаетесь с этими условиями. Если вы не согласны, не используйте приложение." to "By using FireWall you agree to these terms. If you do not agree, do not use the app.",
+    "О приложении" to "About the app",
+    "FireWall — частный мессенджер, который развивается как личный проект. Он предоставляется «как есть»: без гарантий бесперебойной работы, сохранности сообщений и отсутствия ошибок." to "FireWall is a private messenger developed as a personal project. It is provided “as is”, with no guarantee of uninterrupted operation, message retention or absence of errors.",
+    "Ваш аккаунт" to "Your account",
+    "Вы отвечаете за свой ник, пароль и всё, что происходит под вашим аккаунтом. Пароль восстановить нельзя, поэтому храните его сами. Один человек — один аккаунт: выдавать себя за другого нельзя." to "You are responsible for your nickname, your password and everything that happens under your account. The password cannot be recovered, so keep it yourself. One person, one account: do not impersonate anyone.",
+    "Правила общения" to "Rules of conduct",
+    "Нельзя использовать приложение для спама, угроз, преследования, оскорблений, мошенничества, распространения незаконных материалов и вредоносных файлов, а также для нарушения прав других людей. Вы отвечаете за то, что пишете и отправляете." to "Do not use the app for spam, threats, harassment, insults, fraud, distributing illegal materials or malicious files, or for violating other people's rights. You are responsible for what you write and send.",
+    "Ваш контент" to "Your content",
+    "Ваши сообщения, голосовые и фото профиля остаются вашими. Отправляя их, вы разрешаете приложению хранить их и доставлять выбранным вами людям, чтобы мессенджер работал." to "Your messages, voice messages and profile photo remain yours. By sending them you allow the app to store them and deliver them to the people you chose, so that the messenger can work.",
+    "Блокировка и удаление" to "Blocking and deletion",
+    "Вы можете заблокировать человека, очистить свою историю и удалять сообщения. Аккаунт, нарушающий эти условия, может быть ограничен или удалён." to "You can block a person, clear your own history and delete messages. An account that violates these terms may be restricted or deleted.",
+    "Ответственность" to "Liability",
+    "Приложение не заменяет экстренные службы и не подходит для секретной информации: сквозного шифрования нет. Мы не отвечаем за потерянные сообщения и косвенный ущерб в пределах, допустимых законом." to "The app is not a replacement for emergency services and is not suitable for secret information: there is no end-to-end encryption. We are not liable for lost messages or indirect damage to the extent permitted by law.",
+    "Изменение условий" to "Changes to the terms",
+    "Условия могут меняться вместе с приложением. Если вы продолжаете пользоваться FireWall после обновления, вы принимаете новую версию." to "The terms may change along with the app. If you keep using FireWall after an update, you accept the new version.",
+    "Раздел «Условия использования»" to "“Terms of Use” section",
+    "Контакты в режиме списка лежат на отдельных плашках" to "In list mode, contacts sit on separate cards",
+    "Заголовок в режиме списка по центру, нижняя капсула стала больше" to "In list mode the title is centered and the bottom capsule is bigger"
 )
 
 fun L(s: String): String = if (Lang.en) (EN[s] ?: s) else s
@@ -798,21 +818,22 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
     val hz = remember { HazeState() }
     val list = T.listMode
     val bias by animateFloatAsState(if (list) 0f else -1f, spring(dampingRatio = 0.8f, stiffness = 220f), label = "capx")
-    val sz by animateDpAsState(if (list) 42.dp else 54.dp, animationSpec = spring(dampingRatio = 0.8f, stiffness = 260f), label = "capsz")
+    val sz by animateDpAsState(if (list) 52.dp else 66.dp, animationSpec = spring(dampingRatio = 0.8f, stiffness = 260f), label = "capsz")
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().haze(state = hz)) {
             Crossfade(targetState = list, label = "mode") { isList ->
                 if (isList) {
                     Column(Modifier.fillMaxSize()) {
-                        Text("FireWall", color = T.a1, fontSize = 30.sp, fontFamily = WIDE, modifier = Modifier.padding(start = 20.dp, top = 40.dp, bottom = 8.dp))
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+                        Text("FireWall", color = T.a1, fontSize = 30.sp, fontFamily = WIDE, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 12.dp))
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
                             items(ids, key = { it }) { id ->
-                                Row(Modifier.fillMaxWidth().press { openChat(id) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).press { openChat(id) }
+                                    .clip(RoundedCornerShape(22.dp)).background(T.tile).border(3.dp, T.ink, RoundedCornerShape(22.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Ava(Modifier.width(54.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
                                     Spacer(Modifier.width(14.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(contacts[id] ?: "", color = T.txt, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text(if (id.startsWith("g:")) L("Группа") else (PS.map[id]?.bio ?: ""), color = T.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(if (id.startsWith("g:")) L("Группа") else (PS.map[id]?.bio ?: ""), color = T.txt.copy(alpha = 0.65f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
@@ -870,8 +891,8 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
             }
         }
         val cap = CircleShape
-        Row(Modifier.align(BiasAlignment(bias, 1f)).padding(horizontal = 18.dp, vertical = 22.dp)
-            .hazeChild(state = hz, shape = cap).clip(cap).background(T.glass.copy(alpha = 0.35f)).border(1.dp, T.glassLine, cap).padding(8.dp),
+        Row(Modifier.align(BiasAlignment(bias, 1f)).padding(horizontal = 18.dp, vertical = 26.dp)
+            .hazeChild(state = hz, shape = cap).clip(cap).background(T.glass.copy(alpha = 0.35f)).border(1.dp, T.glassLine, cap).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(sz).press { openSheet("me") }, contentAlignment = Alignment.Center) {
                 Ava(Modifier.size(sz), false, PS.fill(Net.uid), PS.imgs[Net.uid])
@@ -983,6 +1004,19 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                 Text(L("Цвет меняется сразу во всём приложении."), color = T.muted)
             }
         }
+        "terms" -> {
+            Head(L("Условия использования"), onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                PrivacyBlock(L("Принятие условий"), L("Пользуясь FireWall, вы соглашаетесь с этими условиями. Если вы не согласны, не используйте приложение."))
+                PrivacyBlock(L("О приложении"), L("FireWall — частный мессенджер, который развивается как личный проект. Он предоставляется «как есть»: без гарантий бесперебойной работы, сохранности сообщений и отсутствия ошибок."))
+                PrivacyBlock(L("Ваш аккаунт"), L("Вы отвечаете за свой ник, пароль и всё, что происходит под вашим аккаунтом. Пароль восстановить нельзя, поэтому храните его сами. Один человек — один аккаунт: выдавать себя за другого нельзя."))
+                PrivacyBlock(L("Правила общения"), L("Нельзя использовать приложение для спама, угроз, преследования, оскорблений, мошенничества, распространения незаконных материалов и вредоносных файлов, а также для нарушения прав других людей. Вы отвечаете за то, что пишете и отправляете."))
+                PrivacyBlock(L("Ваш контент"), L("Ваши сообщения, голосовые и фото профиля остаются вашими. Отправляя их, вы разрешаете приложению хранить их и доставлять выбранным вами людям, чтобы мессенджер работал."))
+                PrivacyBlock(L("Блокировка и удаление"), L("Вы можете заблокировать человека, очистить свою историю и удалять сообщения. Аккаунт, нарушающий эти условия, может быть ограничен или удалён."))
+                PrivacyBlock(L("Ответственность"), L("Приложение не заменяет экстренные службы и не подходит для секретной информации: сквозного шифрования нет. Мы не отвечаем за потерянные сообщения и косвенный ущерб в пределах, допустимых законом."))
+                PrivacyBlock(L("Изменение условий"), L("Условия могут меняться вместе с приложением. Если вы продолжаете пользоваться FireWall после обновления, вы принимаете новую версию."))
+            }
+        }
         "lang" -> {
             Head(L("Язык / Language"), onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1006,6 +1040,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "log" -> {
             Head(L("Логи обновлений"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LogBlock("2.11", listOf(L("Раздел «Условия использования»"), L("Контакты в режиме списка лежат на отдельных плашках"), L("Заголовок в режиме списка по центру, нижняя капсула стала больше")))
                 LogBlock("2.10", listOf(L("Смена языка приложения: русский и английский"), L("Внизу настроек название, система и версия; пять нажатий открывают Debug Settings"), L("Debug: контакты списком и плавающая капсула с размытием вместо нижней панели")))
                 LogBlock("2.9.1", listOf(L("Кнопка меню чата стоит в правом верхнем углу"), L("Версия приложения подтягивается автоматически")))
                 LogBlock("2.9", listOf(L("Вернули время у каждого сообщения"), L("Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы"), L("Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех")))
@@ -1113,6 +1148,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                     NavRow(L("Персонализация")) { onNav("pers") }
                     NavRow(L("Что нового (логи обновлений)")) { onNav("log") }
                     NavRow(L("Конфиденциальность")) { onNav("privacy") }
+                    NavRow(L("Условия использования")) { onNav("terms") }
                     Text(L("Сообщения хранятся в вашей базе Firebase."), color = T.muted)
                     GradBtn(L("Выйти из профиля")) {
                         sp.edit().remove("uid").remove("refresh").remove("nick").apply()
