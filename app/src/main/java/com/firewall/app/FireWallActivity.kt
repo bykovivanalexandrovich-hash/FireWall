@@ -88,6 +88,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.BiasAlignment
 import java.util.Calendar
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -126,6 +127,7 @@ import androidx.compose.foundation.rememberScrollState
 object T {
     var dark by mutableStateOf(false)
     var accent by mutableStateOf(0)
+    var listMode by mutableStateOf(false)
     var fInput by mutableStateOf(false)
     var fHead by mutableStateOf(false)
     var blurBg by mutableStateOf(false)
@@ -158,7 +160,167 @@ fun saveUi(sp: SharedPreferences) {
 }
 val ON_FIRE = Color(0xFF2B140C)
 
-const val APP_VERSION = "2.9.1"
+const val APP_VERSION = "2.10"
+
+object Lang { var en by mutableStateOf(false) }
+
+val EN: Map<String, String> = mapOf(
+    "Такого ника нет" to "No such nickname",
+    "Это ваш ник" to "That's your own nickname",
+    "Выйти" to "Leave",
+    "Ник: минимум 3 символа (буквы, цифры, _)" to "Nickname: at least 3 characters (letters, digits, _)",
+    "Пароль: минимум 6 символов" to "Password: at least 6 characters",
+    "Заполните firebase-config.js" to "Fill in firebase-config.js",
+    "Создаём профиль…" to "Creating profile…",
+    "Входим…" to "Signing in…",
+    "Этот ник занят, выберите другой" to "This nickname is taken, choose another",
+    "Неверный ник или пароль" to "Wrong nickname or password",
+    "В Firebase не включён вход по Email/паролю" to "Email/password sign-in is not enabled in Firebase",
+    "Не удалось подключиться" to "Could not connect",
+    "Регистрация" to "Sign up",
+    "Вход" to "Sign in",
+    "ник (3–20 символов)" to "nickname (3–20 characters)",
+    "пароль (от 6 символов)" to "password (6+ characters)",
+    "Создать профиль" to "Create profile",
+    "Войти" to "Sign in",
+    "Группа" to "Group",
+    "Добавить друга" to "Add friend",
+    "Создать группу" to "Create group",
+    "Ищем…" to "Searching…",
+    "Не получилось. Проверьте интернет и правила базы" to "Failed. Check your internet and database rules",
+    "Введите ник друга. Свой ник можно посмотреть в профиле: нажми на свою аватарку слева внизу." to "Enter your friend's nickname. You can see your own nickname in your profile: tap your avatar at the bottom left.",
+    "ник" to "nickname",
+    "Добавить" to "Add",
+    "Введите название группы" to "Enter a group name",
+    "Выберите хотя бы одного друга" to "Pick at least one friend",
+    "Создаём…" to "Creating…",
+    "Не получилось. Проверьте правила базы" to "Failed. Check the database rules",
+    "Новая группа" to "New group",
+    "название группы" to "group name",
+    "Участники:" to "Members:",
+    "Сначала добавьте друзей кнопкой «+»." to "First add friends with the “+” button.",
+    "Персонализация" to "Personalization",
+    "Цвет приложения" to "App color",
+    "Цвет меняется сразу во всём приложении." to "The color changes everywhere in the app right away.",
+    "Типичное расположение контактов" to "Typical contact layout",
+    "Контакты списком, как в обычных мессенджерах. Нижняя панель превращается в капсулу с размытием." to "Contacts as a list, like in regular messengers. The bottom bar turns into a blurred capsule.",
+    "Логи обновлений" to "Update log",
+    "Смена языка приложения: русский и английский" to "App language switch: Russian and English",
+    "Внизу настроек название, система и версия; пять нажатий открывают Debug Settings" to "Name, system and version at the bottom of settings; five taps open Debug Settings",
+    "Debug: контакты списком и плавающая капсула с размытием вместо нижней панели" to "Debug: contacts as a list and a floating blurred capsule instead of the bottom bar",
+    "Кнопка меню чата стоит в правом верхнем углу" to "Chat menu button is in the top right corner",
+    "Версия приложения подтягивается автоматически" to "App version is picked up automatically",
+    "Вернули время у каждого сообщения" to "Message time is back on every message",
+    "Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы" to "Chat menu (three dots): block, clear history, delete contact or leave group",
+    "Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех" to "Long press on a message: edit, forward, delete for me and for everyone",
+    "Отметки о прочтении: одна галочка отправлено, две прочитано" to "Read receipts: one check means sent, two mean read",
+    "Даты над сообщениями: Сегодня, Вчера, день недели или дата" to "Dates above messages: Today, Yesterday, weekday or date",
+    "Убрано время у каждого сообщения" to "Removed the time from every message",
+    "Удаление контакта: кнопка «Удалить» в шапке личного чата" to "Contact deletion: “Delete” button in the private chat header",
+    "Убран стеклянный режим чатов" to "Removed the glass mode in chats",
+    "Если у профиля есть фото, выбор цвета аватарки скрыт" to "If the profile has a photo, the avatar color choice is hidden",
+    "Раздел «Логи обновлений»" to "“Update log” section",
+    "Жирный широкий шрифт во всём приложении" to "Bold wide font across the whole app",
+    "Убрана подпись под иконкой профиля" to "Removed the label under the profile icon",
+    "Своё фото профиля" to "Your own profile photo",
+    "Карточка профиля собеседника" to "Profile card of the person you chat with",
+    "Значки вместо эмодзи" to "Icons instead of emoji",
+    "Голосовые сообщения (до 60 секунд)" to "Voice messages (up to 60 seconds)",
+    "Редактирование профиля: имя, «О себе», цвет аватарки" to "Profile editing: name, “About me”, avatar color",
+    "Убран цветной фон чата" to "Removed the colored chat background",
+    "Размытие под плавающими панелями чата" to "Blur under the floating chat panels",
+    "Персонализация: цвет приложения" to "Personalization: app color",
+    "Экран «Конфиденциальность»" to "“Privacy” screen",
+    "Группы, меню «+», выход из группы" to "Groups, the “+” menu, leaving a group",
+    "Постоянная подпись: обновления ставятся поверх" to "Permanent signature: updates install over the old version",
+    "Индикатор сети" to "Network indicator",
+    "Тёмная тема" to "Dark theme",
+    "Регистрация и вход по нику и паролю" to "Sign up and sign in with nickname and password",
+    "Приложение переписано на Kotlin и Jetpack Compose" to "The app was rewritten in Kotlin and Jetpack Compose",
+    "Сетка друзей, личные чаты, анимации и вибрация" to "Friends grid, private chats, animations and vibration",
+    "Первые версии на веб-странице: демо-чат и живая переписка" to "First versions as a web page: demo chat and live messaging",
+    "Конфиденциальность" to "Privacy",
+    "Аккаунт" to "Account",
+    "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание, цвет и фото профиля видят ваши друзья. Фото хранится в сжатом виде в той же базе." to "We store your nickname and a technical account ID. The password is handled by Firebase Authentication. The app does not store your password: only a sign-in token stays on the phone, and it is removed when you sign out. Other users who search for you can see your nickname. Your friends can see your profile name, description, color and photo. The photo is stored in compressed form in the same database.",
+    "Переписка" to "Messages",
+    "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Участники чата видят отметку о прочтении сообщений. Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт." to "Messages and lists of friends and groups are stored in the Firebase database connected to the app. Data is sent over a secure connection (HTTPS). Chat members can see read receipts. Only chat members can read a chat, but there is no end-to-end encryption: the database owner technically has access to it. Do not write passwords or bank card details in chats.",
+    "Разрешения" to "Permissions",
+    "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты." to "The app uses the internet and the microphone: the microphone works only while you are recording a voice message. The app does not access your contacts, camera, location or files. Voice messages are stored in the same database as chats.",
+    "Реклама и аналитика" to "Ads and analytics",
+    "В приложении нет рекламы, трекеров и аналитики." to "The app has no ads, trackers or analytics.",
+    "Удаление данных" to "Data deletion",
+    "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений." to "Signing out erases the sign-in data from this phone. Full deletion of the account and messages is not available yet and will come in one of the next updates.",
+    "Изменения" to "Changes",
+    "Этот текст может меняться вместе с приложением. Версия " to "This text may change along with the app. Version ",
+    "Загружаем фото…" to "Uploading photo…",
+    "Не удалось открыть фото" to "Could not open the photo",
+    "Фото обновлено" to "Photo updated",
+    "Профиль" to "Profile",
+    "Выбрать фото" to "Choose photo",
+    "Убрать фото" to "Remove photo",
+    "Фото удалено" to "Photo removed",
+    "Ник менять нельзя: по нему вас находят друзья." to "The nickname cannot be changed: friends find you by it.",
+    "имя (как вас видят друзья)" to "name (how friends see you)",
+    "о себе" to "about me",
+    "Сохранить" to "Save",
+    "Сохраняем…" to "Saving…",
+    "Сохранено" to "Saved",
+    "Настройки" to "Settings",
+    "Что нового (логи обновлений)" to "What's new (update log)",
+    "Сообщения хранятся в вашей базе Firebase." to "Messages are stored in your Firebase database.",
+    "Выйти из профиля" to "Sign out",
+    "После выхода можно войти снова по нику и паролю." to "After signing out you can sign in again with your nickname and password.",
+    "Осталось нажатий: " to "Taps left: ",
+    "Переслано от " to "Forwarded from ",
+    "изменено  " to "edited  ",
+    "Выйти из группы" to "Leave group",
+    "Удалить контакт" to "Delete contact",
+    "Группа пропадёт из вашего списка, вернуться в неё будет нельзя." to "The group will disappear from your list and you will not be able to return.",
+    "Контакт пропадёт из вашего списка. Переписка в базе сохранится: если добавить его снова, она вернётся." to "The contact will disappear from your list. The conversation stays in the database: if you add them again, it will come back.",
+    "Отмена" to "Cancel",
+    "Удалить" to "Delete",
+    "Редактировать" to "Edit",
+    "Переслать" to "Forward",
+    "Удалить у себя" to "Delete for me",
+    "Удалить у всех" to "Delete for everyone",
+    "Редактировать сообщение" to "Edit message",
+    "текст" to "text",
+    "Переслать в…" to "Forward to…",
+    "Очистить историю?" to "Clear history?",
+    "Сообщения исчезнут только у вас. У собеседников всё останется." to "Messages will disappear only for you. Everyone else keeps them.",
+    "Очистить" to "Clear",
+    "Разблокировать" to "Unblock",
+    "Заблокировать" to "Block",
+    "Очистить историю" to "Clear history",
+    "Запись  %d:%02d" to "Recording  %d:%02d",
+    "Сообщение" to "Message",
+    "Версия " to "Version ",
+    "января" to "January",
+    "февраля" to "February",
+    "марта" to "March",
+    "апреля" to "April",
+    "мая" to "May",
+    "июня" to "June",
+    "июля" to "July",
+    "августа" to "August",
+    "сентября" to "September",
+    "октября" to "October",
+    "ноября" to "November",
+    "декабря" to "December",
+    "Воскресенье" to "Sunday",
+    "Понедельник" to "Monday",
+    "Вторник" to "Tuesday",
+    "Среда" to "Wednesday",
+    "Четверг" to "Thursday",
+    "Пятница" to "Friday",
+    "Суббота" to "Saturday",
+    "Сегодня" to "Today",
+    "Вчера" to "Yesterday",
+    " г." to "",
+    "Вы заблокировали этого человека. Его сообщения вам не показываются." to "You blocked this person. Their messages are not shown to you."
+)
+
+fun L(s: String): String = if (Lang.en) (EN[s] ?: s) else s
 
 object Blk { var set by mutableStateOf(setOf<String>()) }
 object Clr { var map by mutableStateOf(mapOf<String, String>()) }
@@ -261,9 +423,9 @@ object Net {
 
     fun addContact(n: String): String? {
         val r = api("GET", "names/" + enc(n)).trim()
-        if (r == "null") return "Такого ника нет"
+        if (r == "null") return L("Такого ника нет")
         val u = r.trim('"')
-        if (u == uid) return "Это ваш ник"
+        if (u == uid) return L("Это ваш ник")
         api("PUT", "users/$uid/contacts/$u", JSONObject().put("name", n).toString())
         api("PUT", "users/$u/contacts/$uid", JSONObject().put("name", nick).toString())
         return null
@@ -432,6 +594,8 @@ class FireWallActivity : ComponentActivity() {
         Net.refresh = sp.getString("refresh", "") ?: ""
         Net.nick = sp.getString("nick", "") ?: ""
         T.dark = sp.getBoolean("dark", false)
+        T.listMode = sp.getBoolean("list", false)
+        Lang.en = when (sp.getString("lang", "")) { "en" -> true; "ru" -> false; else -> Locale.getDefault().language != "ru" }
         T.accent = sp.getInt("accent", 0).coerceIn(0, T.pal.size - 1)
         setContent { App(sp) }
     }
@@ -493,7 +657,7 @@ fun GradBtn(t: String, onClick: () -> Unit) {
 }
 
 @Composable
-fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null, avImg: ImageBitmap? = null, exitLabel: String = "Выйти") {
+fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = false, onExit: (() -> Unit)? = null, float: Boolean = false, hz: HazeState? = null, avFill: Color? = null, onInfo: (() -> Unit)? = null, avImg: ImageBitmap? = null, exitLabel: String = L("Выйти")) {
     Column(if (float) Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
         .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
@@ -539,19 +703,19 @@ fun Login(onDone: () -> Unit) {
     fun go() {
         val nick = clean(n)
         if (busy) return
-        if (nick.length < 3) { msg = "Ник: минимум 3 символа (буквы, цифры, _)"; return }
-        if (pw.length < 6) { msg = "Пароль: минимум 6 символов"; return }
-        if (Net.key.isEmpty() || Net.db.isEmpty() || Net.key.contains("ВСТАВЬТЕ")) { msg = "Заполните firebase-config.js"; return }
-        busy = true; msg = if (reg) "Создаём профиль…" else "Входим…"
+        if (nick.length < 3) { msg = L("Ник: минимум 3 символа (буквы, цифры, _)"); return }
+        if (pw.length < 6) { msg = L("Пароль: минимум 6 символов"); return }
+        if (Net.key.isEmpty() || Net.db.isEmpty() || Net.key.contains(L("ВСТАВЬТЕ"))) { msg = L("Заполните firebase-config.js"); return }
+        busy = true; msg = if (reg) L("Создаём профиль…") else L("Входим…")
         sc.launch {
             try { withContext(Dispatchers.IO) { Net.auth(nick, pw, reg) }; onDone() }
             catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 msg = when (e.message) {
-                    "taken" -> "Этот ник занят, выберите другой"
-                    "bad" -> "Неверный ник или пароль"
-                    "noprov" -> "В Firebase не включён вход по Email/паролю"
-                    else -> "Не удалось подключиться"
+                    "taken" -> L("Этот ник занят, выберите другой")
+                    "bad" -> L("Неверный ник или пароль")
+                    "noprov" -> L("В Firebase не включён вход по Email/паролю")
+                    else -> L("Не удалось подключиться")
                 }
             }
             busy = false
@@ -561,7 +725,7 @@ fun Login(onDone: () -> Unit) {
         Text("FireWall", color = T.a1, fontSize = 52.sp, fontFamily = WIDE)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))) {
-            listOf(true to "Регистрация", false to "Вход").forEach { (mode, label) ->
+            listOf(true to L("Регистрация"), false to L("Вход")).forEach { (mode, label) ->
                 Box(Modifier.weight(1f).press { reg = mode; msg = "" }
                     .background(if (reg == mode) T.fire else SolidColor(Color.Transparent)).padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center) {
@@ -570,11 +734,11 @@ fun Login(onDone: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Field(n, { n = it }, "ник (3–20 символов)", Modifier.fillMaxWidth())
+        Field(n, { n = it }, L("ник (3–20 символов)"), Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        Field(pw, { pw = it }, "пароль (от 6 символов)", Modifier.fillMaxWidth(), ::go, true)
+        Field(pw, { pw = it }, L("пароль (от 6 символов)"), Modifier.fillMaxWidth(), ::go, true)
         Spacer(Modifier.height(14.dp))
-        GradBtn(if (reg) "Создать профиль" else "Войти") { go() }
+        GradBtn(if (reg) L("Создать профиль") else L("Войти")) { go() }
         Spacer(Modifier.height(10.dp))
         Text(msg, color = T.muted)
     }
@@ -631,71 +795,114 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
     val ps = rememberPagerState(pageCount = { pages })
     var menu by remember { mutableStateOf(false) }
     val dens = LocalDensity.current
+    val hz = remember { HazeState() }
+    val list = T.listMode
+    val bias by animateFloatAsState(if (list) 0f else -1f, spring(dampingRatio = 0.8f, stiffness = 220f), label = "capx")
+    val sz by animateDpAsState(if (list) 42.dp else 54.dp, animationSpec = spring(dampingRatio = 0.8f, stiffness = 260f), label = "capsz")
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(top = 40.dp)) {
-            Box(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(T.ink).padding(5.dp)) {
-                Box(Modifier.clip(RoundedCornerShape(31.dp))) {
-                    HorizontalPager(ps) { p ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            for (r in 0 until 5) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (c in 0 until 4) {
-                                    val id = ids.getOrNull(p * 20 + r * 4 + c)
-                                    Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
-                                        contentAlignment = Alignment.Center) {
-                                        if (id != null) {
-                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
-                                            Text(contacts[id] ?: "", color = T.txt, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-                                                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp, vertical = 3.dp))
-                                        }
+        Box(Modifier.fillMaxSize().haze(state = hz)) {
+            Crossfade(targetState = list, label = "mode") { isList ->
+                if (isList) {
+                    Column(Modifier.fillMaxSize()) {
+                        Text("FireWall", color = T.a1, fontSize = 30.sp, fontFamily = WIDE, modifier = Modifier.padding(start = 20.dp, top = 40.dp, bottom = 8.dp))
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
+                            items(ids, key = { it }) { id ->
+                                Row(Modifier.fillMaxWidth().press { openChat(id) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Ava(Modifier.width(54.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(contacts[id] ?: "", color = T.txt, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(if (id.startsWith("g:")) L("Группа") else (PS.map[id]?.bio ?: ""), color = T.muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
-            Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).clip(RoundedCornerShape(20.dp)).background(T.dots)
-                .border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                for (i in 0 until pages) {
-                    val w by animateDpAsState(if (ps.currentPage == i) 22.dp else 8.dp, label = "dot")
-                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) T.a1 else T.ink))
-                }
-            }
-            Box(Modifier.padding(start = 24.dp, top = 26.dp)) {
-            Box(Modifier.size(66.dp).press { menu = !menu }.clip(RoundedCornerShape(16.dp))
-                .background(T.a2).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(34.dp)) {
-                    val s = size.width
-                    drawLine(ON_FIRE, Offset(s / 2, 0f), Offset(s / 2, s), 7f * 2.6f, StrokeCap.Round)
-                    drawLine(ON_FIRE, Offset(0f, s / 2), Offset(s, s / 2), 7f * 2.6f, StrokeCap.Round)
-                }
-            }
-            if (menu) {
-                Popup(alignment = Alignment.TopStart, offset = IntOffset(with(dens) { 76.dp.roundToPx() }, 0), onDismissRequest = { menu = false }) {
-                    val k = remember { Animatable(0.5f) }
-                    LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
-                    Column(Modifier.graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(0f, 0f) }
-                        .width(230.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
-                        MenuItem("plus", "Добавить друга") { menu = false; openSheet("add") }
-                        MenuItem("group", "Создать группу") { menu = false; openSheet("group") }
+                } else {
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.padding(top = 40.dp)) {
+                            Box(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(T.ink).padding(5.dp)) {
+                                Box(Modifier.clip(RoundedCornerShape(31.dp))) {
+                                    HorizontalPager(ps) { p ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            for (r in 0 until 5) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                for (c in 0 until 4) {
+                                                    val id = ids.getOrNull(p * 20 + r * 4 + c)
+                                                    Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
+                                                        contentAlignment = Alignment.Center) {
+                                                        if (id != null) {
+                                                            Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
+                                                            Text(contacts[id] ?: "", color = T.txt, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                                                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                                                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 3.dp, vertical = 3.dp))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).clip(RoundedCornerShape(20.dp)).background(T.dots)
+                                .border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                for (i in 0 until pages) {
+                                    val w by animateDpAsState(if (ps.currentPage == i) 22.dp else 8.dp, label = "dot")
+                                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) T.a1 else T.ink))
+                                }
+                            }
+                            Box(Modifier.padding(start = 24.dp, top = 26.dp)) {
+                                Box(Modifier.size(66.dp).press { menu = !menu }.clip(RoundedCornerShape(16.dp))
+                                    .background(T.a2).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                                    Ic("plus", ON_FIRE, Modifier.size(34.dp))
+                                }
+                                if (menu && !list) {
+                                    Popup(alignment = Alignment.TopStart, offset = IntOffset(with(dens) { 76.dp.roundToPx() }, 0), onDismissRequest = { menu = false }) {
+                                        PlusMenu(0f, { menu = false }, openSheet)
+                                    }
+                                }
+                            }
+                        }
+                        Text("FireWall", color = T.a1, fontSize = 38.sp, fontFamily = WIDE,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 26.dp))
                     }
                 }
             }
+        }
+        val cap = CircleShape
+        Row(Modifier.align(BiasAlignment(bias, 1f)).padding(horizontal = 18.dp, vertical = 22.dp)
+            .hazeChild(state = hz, shape = cap).clip(cap).background(T.glass.copy(alpha = 0.35f)).border(1.dp, T.glassLine, cap).padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(sz).press { openSheet("me") }, contentAlignment = Alignment.Center) {
+                Ava(Modifier.size(sz), false, PS.fill(Net.uid), PS.imgs[Net.uid])
+            }
+            AnimatedVisibility(list) {
+                Box(Modifier.padding(start = 0.dp)) {
+                    Box(Modifier.size(sz).press { menu = !menu }.clip(CircleShape).background(T.a2).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                        Ic("plus", ON_FIRE, Modifier.size(sz * 0.5f))
+                    }
+                    if (menu && list) {
+                        Popup(alignment = Alignment.TopCenter, offset = IntOffset(0, with(dens) { -140.dp.roundToPx() }), onDismissRequest = { menu = false }) {
+                            PlusMenu(0.5f, { menu = false }, openSheet)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.size(sz).press { openSheet("cog") }, contentAlignment = Alignment.Center) {
+                Ic("gear", T.muted, Modifier.size(sz * 0.8f))
             }
         }
-        Row(Modifier.align(Alignment.BottomStart).clip(RoundedCornerShape(topEnd = 30.dp, bottomStart = 30.dp)).background(Color(0xFF120805)),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("me") }, contentAlignment = Alignment.Center) {
-                Ava(Modifier.width(70.dp), false, PS.fill(Net.uid), PS.imgs[Net.uid])
-            }
-            Box(Modifier.size(104.dp).background(Color(0xFF2B1A14)).press { openSheet("cog") }, contentAlignment = Alignment.Center) {
-                Ic("gear", Color(0xFFB08F80), Modifier.size(60.dp))
-            }
-        }
-        Text("FireWall", color = T.a1, fontSize = 38.sp, fontFamily = WIDE,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 26.dp))
+    }
+}
+
+@Composable
+fun PlusMenu(originX: Float, close: () -> Unit, openSheet: (String) -> Unit) {
+    val k = remember { Animatable(0.5f) }
+    LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
+    Column(Modifier.graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(originX, 0f) }
+        .width(230.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
+        MenuItem("plus", L("Добавить друга")) { close(); openSheet("add") }
+        MenuItem("group", L("Создать группу")) { close(); openSheet("group") }
     }
 }
 
@@ -709,19 +916,19 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             val sc = rememberCoroutineScope()
             fun add() {
                 val nn = clean(n); if (nn.isEmpty()) return
-                msg = "Ищем…"
+                msg = L("Ищем…")
                 sc.launch {
                     try {
                         val r = withContext(Dispatchers.IO) { Net.addContact(nn) }
                         if (r == null) onAdded() else msg = r
-                    } catch (e: Exception) { msg = "Не получилось. Проверьте интернет и правила базы" }
+                    } catch (e: Exception) { msg = L("Не получилось. Проверьте интернет и правила базы") }
                 }
             }
-            Head("Добавить друга", onClose)
+            Head(L("Добавить друга"), onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Введите ник друга. Свой ник можно посмотреть в профиле: нажми на свою аватарку слева внизу.", color = T.txt)
-                Field(n, { n = it }, "ник", Modifier.fillMaxWidth(), ::add)
-                GradBtn("Добавить") { add() }
+                Text(L("Введите ник друга. Свой ник можно посмотреть в профиле: нажми на свою аватарку слева внизу."), color = T.txt)
+                Field(n, { n = it }, L("ник"), Modifier.fillMaxWidth(), ::add)
+                GradBtn(L("Добавить")) { add() }
                 Text(msg, color = T.muted)
             }
         }
@@ -732,20 +939,20 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             val sc = rememberCoroutineScope()
             fun create() {
                 val nm = gname.trim()
-                if (nm.isEmpty()) { msg = "Введите название группы"; return }
-                if (sel.isEmpty()) { msg = "Выберите хотя бы одного друга"; return }
-                msg = "Создаём…"
+                if (nm.isEmpty()) { msg = L("Введите название группы"); return }
+                if (sel.isEmpty()) { msg = L("Выберите хотя бы одного друга"); return }
+                msg = L("Создаём…")
                 sc.launch {
                     try { withContext(Dispatchers.IO) { Net.createGroup(nm.take(30), sel.toList()) }; onAdded() }
-                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                    catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = L("Не получилось. Проверьте правила базы") }
                 }
             }
-            Head("Новая группа", onClose)
+            Head(L("Новая группа"), onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Field(gname, { gname = it }, "название группы", Modifier.fillMaxWidth())
-                Text("Участники:", fontWeight = FontWeight.ExtraBold, color = T.txt)
+                Field(gname, { gname = it }, L("название группы"), Modifier.fillMaxWidth())
+                Text(L("Участники:"), fontWeight = FontWeight.ExtraBold, color = T.txt)
                 Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())) {
-                    if (contacts.isEmpty()) Text("Сначала добавьте друзей кнопкой «+».", color = T.muted)
+                    if (contacts.isEmpty()) Text(L("Сначала добавьте друзей кнопкой «+»."), color = T.muted)
                     contacts.entries.sortedBy { it.value }.forEach { (id, name) ->
                         val on = id in sel
                         Row(Modifier.fillMaxWidth().press { sel = if (on) sel - id else sel + id }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -758,14 +965,14 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                         }
                     }
                 }
-                GradBtn("Создать группу") { create() }
+                GradBtn(L("Создать группу")) { create() }
                 Text(msg, color = T.muted)
             }
         }
         "pers" -> {
-            Head("Персонализация", onClose)
+            Head(L("Персонализация"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Цвет приложения", fontWeight = FontWeight.ExtraBold, color = T.txt)
+                Text(L("Цвет приложения"), fontWeight = FontWeight.ExtraBold, color = T.txt)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     T.pal.forEachIndexed { i, c ->
                         val sel = T.accent == i
@@ -773,35 +980,56 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             .border(if (sel) 4.dp else 2.dp, if (sel) T.txt else T.ink, CircleShape))
                     }
                 }
-                Text("Цвет меняется сразу во всём приложении.", color = T.muted)
+                Text(L("Цвет меняется сразу во всём приложении."), color = T.muted)
+            }
+        }
+        "lang" -> {
+            Head(L("Язык / Language"), onClose)
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                listOf("ru" to L("Русский"), "en" to "English").forEach { (code, label) ->
+                    val on = (code == "en") == Lang.en
+                    Row(Modifier.fillMaxWidth().press { Lang.en = code == "en"; sp.edit().putString("lang", code).apply() }
+                        .clip(RoundedCornerShape(16.dp)).background(T.other).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        if (on) Ic("check", T.a1, Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+        "debug" -> {
+            Head("Debug Settings", onClose)
+            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ToggleRow(L("Типичное расположение контактов"), T.listMode) { T.listMode = !T.listMode; sp.edit().putBoolean("list", T.listMode).apply() }
+                Text(L("Контакты списком, как в обычных мессенджерах. Нижняя панель превращается в капсулу с размытием."), color = T.muted)
             }
         }
         "log" -> {
-            Head("Логи обновлений", onClose)
+            Head(L("Логи обновлений"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                LogBlock("2.9.1", listOf("Кнопка меню чата стоит в правом верхнем углу", "Версия приложения подтягивается автоматически"))
-                LogBlock("2.9", listOf("Вернули время у каждого сообщения", "Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы", "Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех"))
-                LogBlock("2.8", listOf("Отметки о прочтении: одна галочка отправлено, две прочитано", "Даты над сообщениями: Сегодня, Вчера, день недели или дата", "Убрано время у каждого сообщения"))
-                LogBlock("2.7", listOf("Удаление контакта: кнопка «Удалить» в шапке личного чата", "Убран стеклянный режим чатов", "Если у профиля есть фото, выбор цвета аватарки скрыт", "Раздел «Логи обновлений»"))
-                LogBlock("2.6", listOf("Жирный широкий шрифт во всём приложении", "Убрана подпись под иконкой профиля"))
-                LogBlock("2.5", listOf("Своё фото профиля", "Карточка профиля собеседника", "Значки вместо эмодзи"))
-                LogBlock("2.4", listOf("Голосовые сообщения (до 60 секунд)", "Редактирование профиля: имя, «О себе», цвет аватарки", "Убран цветной фон чата"))
-                LogBlock("2.3", listOf("Размытие под плавающими панелями чата"))
-                LogBlock("2.2", listOf("Персонализация: цвет приложения", "Экран «Конфиденциальность»", "Группы, меню «+», выход из группы", "Постоянная подпись: обновления ставятся поверх"))
-                LogBlock("2.1", listOf("Индикатор сети", "Тёмная тема", "Регистрация и вход по нику и паролю"))
-                LogBlock("2.0", listOf("Приложение переписано на Kotlin и Jetpack Compose", "Сетка друзей, личные чаты, анимации и вибрация"))
-                LogBlock("1.x", listOf("Первые версии на веб-странице: демо-чат и живая переписка"))
+                LogBlock("2.10", listOf(L("Смена языка приложения: русский и английский"), L("Внизу настроек название, система и версия; пять нажатий открывают Debug Settings"), L("Debug: контакты списком и плавающая капсула с размытием вместо нижней панели")))
+                LogBlock("2.9.1", listOf(L("Кнопка меню чата стоит в правом верхнем углу"), L("Версия приложения подтягивается автоматически")))
+                LogBlock("2.9", listOf(L("Вернули время у каждого сообщения"), L("Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы"), L("Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех")))
+                LogBlock("2.8", listOf(L("Отметки о прочтении: одна галочка отправлено, две прочитано"), L("Даты над сообщениями: Сегодня, Вчера, день недели или дата"), L("Убрано время у каждого сообщения")))
+                LogBlock("2.7", listOf(L("Удаление контакта: кнопка «Удалить» в шапке личного чата"), L("Убран стеклянный режим чатов"), L("Если у профиля есть фото, выбор цвета аватарки скрыт"), L("Раздел «Логи обновлений»")))
+                LogBlock("2.6", listOf(L("Жирный широкий шрифт во всём приложении"), L("Убрана подпись под иконкой профиля")))
+                LogBlock("2.5", listOf(L("Своё фото профиля"), L("Карточка профиля собеседника"), L("Значки вместо эмодзи")))
+                LogBlock("2.4", listOf(L("Голосовые сообщения (до 60 секунд)"), L("Редактирование профиля: имя, «О себе», цвет аватарки"), L("Убран цветной фон чата")))
+                LogBlock("2.3", listOf(L("Размытие под плавающими панелями чата")))
+                LogBlock("2.2", listOf(L("Персонализация: цвет приложения"), L("Экран «Конфиденциальность»"), L("Группы, меню «+», выход из группы"), L("Постоянная подпись: обновления ставятся поверх")))
+                LogBlock("2.1", listOf(L("Индикатор сети"), L("Тёмная тема"), L("Регистрация и вход по нику и паролю")))
+                LogBlock("2.0", listOf(L("Приложение переписано на Kotlin и Jetpack Compose"), L("Сетка друзей, личные чаты, анимации и вибрация")))
+                LogBlock("1.x", listOf(L("Первые версии на веб-странице: демо-чат и живая переписка")))
             }
         }
         "privacy" -> {
-            Head("Конфиденциальность", onClose)
+            Head(L("Конфиденциальность"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                PrivacyBlock("Аккаунт", "Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание, цвет и фото профиля видят ваши друзья. Фото хранится в сжатом виде в той же базе.")
-                PrivacyBlock("Переписка", "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Участники чата видят отметку о прочтении сообщений. Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт.")
-                PrivacyBlock("Разрешения", "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты.")
-                PrivacyBlock("Реклама и аналитика", "В приложении нет рекламы, трекеров и аналитики.")
-                PrivacyBlock("Удаление данных", "Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений.")
-                PrivacyBlock("Изменения", "Этот текст может меняться вместе с приложением. Версия $APP_VERSION.")
+                PrivacyBlock(L("Аккаунт"), L("Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание, цвет и фото профиля видят ваши друзья. Фото хранится в сжатом виде в той же базе."))
+                PrivacyBlock(L("Переписка"), L("Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Участники чата видят отметку о прочтении сообщений. Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт."))
+                PrivacyBlock(L("Разрешения"), L("Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты."))
+                PrivacyBlock(L("Реклама и аналитика"), L("В приложении нет рекламы, трекеров и аналитики."))
+                PrivacyBlock(L("Удаление данных"), L("Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений."))
+                PrivacyBlock(L("Изменения"), L("Этот текст может меняться вместе с приложением. Версия ") + APP_VERSION + ".")
             }
         }
         "me" -> {
@@ -813,10 +1041,10 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             val sc = rememberCoroutineScope()
             val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                 if (uri != null) sc.launch {
-                    msg = "Загружаем фото…"
+                    msg = L("Загружаем фото…")
                     try {
                         val data = withContext(Dispatchers.IO) { loadAvatar(ctx, uri) }
-                        if (data == null) { msg = "Не удалось открыть фото" } else {
+                        if (data == null) { msg = L("Не удалось открыть фото") } else {
                             withContext(Dispatchers.IO) { Net.saveAvatar(data) }
                             val av = System.currentTimeMillis()
                             val bmp = BitmapFactory.decodeByteArray(data, 0, data.size)
@@ -825,16 +1053,16 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             val pr = Prof(cur?.dn ?: dn.trim(), cur?.bio ?: bio.trim(), cur?.col ?: col, av)
                             withContext(Dispatchers.IO) { Net.saveProfile(pr) }
                             PS.map = PS.map + (Net.uid to pr); PS.ver = PS.ver + (Net.uid to av)
-                            msg = "Фото обновлено"
+                            msg = L("Фото обновлено")
                         }
-                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = L("Не получилось. Проверьте правила базы") }
                 }
             }
-            Head("Профиль", onClose)
+            Head(L("Профиль"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Ava(Modifier.width(110.dp), false, if (col in PS.cols.indices) PS.cols[col] else null, PS.imgs[Net.uid])
-                GradBtn("Выбрать фото") { picker.launch("image/*") }
-                if (PS.imgs.containsKey(Net.uid)) Text("Убрать фото", color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press {
+                GradBtn(L("Выбрать фото")) { picker.launch("image/*") }
+                if (PS.imgs.containsKey(Net.uid)) Text(L("Убрать фото"), color = Color(0xFFE8321F), fontWeight = FontWeight.ExtraBold, modifier = Modifier.press {
                     sc.launch {
                         try {
                             withContext(Dispatchers.IO) { Net.saveAvatar(null) }
@@ -843,51 +1071,70 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             val pr = Prof(cur?.dn ?: dn.trim(), cur?.bio ?: bio.trim(), cur?.col ?: col, 0L)
                             withContext(Dispatchers.IO) { Net.saveProfile(pr) }
                             PS.map = PS.map + (Net.uid to pr)
-                            msg = "Фото удалено"
-                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                            msg = L("Фото удалено")
+                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = L("Не получилось. Проверьте правила базы") }
                     }
                 }.padding(8.dp))
                 Text("@" + Net.nick, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = T.txt)
-                Text("Ник менять нельзя: по нему вас находят друзья.", color = T.muted, textAlign = TextAlign.Center)
+                Text(L("Ник менять нельзя: по нему вас находят друзья."), color = T.muted, textAlign = TextAlign.Center)
                 if (!PS.imgs.containsKey(Net.uid)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PS.cols.forEachIndexed { i, c ->
                         Box(Modifier.size(34.dp).press { col = if (col == i) -1 else i }.clip(CircleShape).background(c)
                             .border(if (col == i) 4.dp else 2.dp, if (col == i) T.txt else T.ink, CircleShape))
                     }
                 }
-                Field(dn, { dn = it.take(24) }, "имя (как вас видят друзья)", Modifier.fillMaxWidth())
-                Field(bio, { bio = it.take(80) }, "о себе", Modifier.fillMaxWidth())
-                GradBtn("Сохранить") {
-                    msg = "Сохраняем…"
+                Field(dn, { dn = it.take(24) }, L("имя (как вас видят друзья)"), Modifier.fillMaxWidth())
+                Field(bio, { bio = it.take(80) }, L("о себе"), Modifier.fillMaxWidth())
+                GradBtn(L("Сохранить")) {
+                    msg = L("Сохраняем…")
                     sc.launch {
                         try {
                             val pr = Prof(dn.trim(), bio.trim(), col, PS.map[Net.uid]?.av ?: 0L)
                             withContext(Dispatchers.IO) { Net.saveProfile(pr) }
                             PS.map = PS.map + (Net.uid to pr)
-                            msg = "Сохранено"
-                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = "Не получилось. Проверьте правила базы" }
+                            msg = L("Сохранено")
+                        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; msg = L("Не получилось. Проверьте правила базы") }
                     }
                 }
                 Text(msg, color = T.muted)
             }
         }
         else -> {
-            Head("Настройки", onClose)
-            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Тёмная тема", fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
-                    Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
+            var taps by remember { mutableStateOf(0) }
+            var lastTap by remember { mutableStateOf(0L) }
+            Head(L("Настройки"), onClose)
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(L("Тёмная тема"), fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
+                        Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
+                    }
+                    NavRow(L("Язык / Language")) { onNav("lang") }
+                    NavRow(L("Персонализация")) { onNav("pers") }
+                    NavRow(L("Что нового (логи обновлений)")) { onNav("log") }
+                    NavRow(L("Конфиденциальность")) { onNav("privacy") }
+                    Text(L("Сообщения хранятся в вашей базе Firebase."), color = T.muted)
+                    GradBtn(L("Выйти из профиля")) {
+                        sp.edit().remove("uid").remove("refresh").remove("nick").apply()
+                        Net.uid = ""; Net.refresh = ""; Net.nick = ""
+                        (ctx as Activity).recreate()
+                    }
+                    Text(L("После выхода можно войти снова по нику и паролю."), color = T.muted)
                 }
-                NavRow("Персонализация") { onNav("pers") }
-                NavRow("Что нового (логи обновлений)") { onNav("log") }
-                NavRow("Конфиденциальность") { onNav("privacy") }
-                Text("FireWall $APP_VERSION. Сообщения хранятся в вашей базе Firebase.", color = T.muted)
-                GradBtn("Выйти из профиля") {
-                    sp.edit().remove("uid").remove("refresh").remove("nick").apply()
-                    Net.uid = ""; Net.refresh = ""; Net.nick = ""
-                    (ctx as Activity).recreate()
+                Column(Modifier.fillMaxWidth().padding(bottom = 20.dp, top = 8.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            val now = System.currentTimeMillis()
+                            if (now - lastTap > 1500) taps = 0
+                            lastTap = now
+                            taps++
+                            if (taps >= 5) { taps = 0; onNav("debug") }
+                        }
+                    }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("FireWall", color = T.txt, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                    Text("Android  ·  Version $APP_VERSION", color = T.muted, fontSize = 13.sp)
+                    if (taps in 2..4) Text(L("Осталось нажатий: ") + (5 - taps), color = T.a1, fontSize = 12.sp)
                 }
-                Text("После выхода можно войти снова по нику и паролю.", color = T.muted)
             }
         }
     }
@@ -909,11 +1156,11 @@ fun Bubble(m: Msg, peer: String, reads: Map<String, String>, onLong: (Msg) -> Un
             .pointerInput(m) { detectTapGestures(onLongPress = { onLong(m) }) }
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            if (m.fw.isNotEmpty()) Text("Переслано от " + m.fw, color = if (m.mine) ON_FIRE else T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            if (m.fw.isNotEmpty()) Text(L("Переслано от ") + m.fw, color = if (m.mine) ON_FIRE else T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             if (m.v.isNotEmpty()) VoiceRow(m, peer) else Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 val mc = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f)
-                if (m.e) Text("изменено  ", color = mc, fontSize = 10.sp)
+                if (m.e) Text(L("изменено  "), color = mc, fontSize = 10.sp)
                 Text(time, color = mc, fontSize = 10.sp)
                 if (m.mine) { Spacer(Modifier.width(4.dp)); Ic(if (seen) "check2" else "check", ON_FIRE.copy(alpha = if (seen) 1f else 0.55f), Modifier.size(16.dp)) }
             }
@@ -1016,11 +1263,11 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         Dialog(onDismissRequest = { confirm = false }) {
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("${if (peer.startsWith("g:")) "Выйти из группы" else "Удалить контакт"} «$name»?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
-                Text(if (peer.startsWith("g:")) "Группа пропадёт из вашего списка, вернуться в неё будет нельзя." else "Контакт пропадёт из вашего списка. Переписка в базе сохранится: если добавить его снова, она вернётся.", color = T.muted)
+                Text((if (peer.startsWith("g:")) L("Выйти из группы") else L("Удалить контакт")) + " «" + name + "»?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
+                Text(if (peer.startsWith("g:")) L("Группа пропадёт из вашего списка, вернуться в неё будет нельзя.") else L("Контакт пропадёт из вашего списка. Переписка в базе сохранится: если добавить его снова, она вернётся."), color = T.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f).press { confirm = false }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center) { Text("Отмена", fontWeight = FontWeight.ExtraBold, color = T.txt) }
+                        contentAlignment = Alignment.Center) { Text(L("Отмена"), fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         confirm = false
                         sc.launch {
@@ -1028,7 +1275,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                             catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
                         }
                     }.clip(RoundedCornerShape(18.dp)).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center) { Text(if (peer.startsWith("g:")) "Выйти" else "Удалить", fontWeight = FontWeight.ExtraBold, color = Color.White) }
+                        contentAlignment = Alignment.Center) { Text(if (peer.startsWith("g:")) L("Выйти") else L("Удалить"), fontWeight = FontWeight.ExtraBold, color = Color.White) }
                 }
             }
         }
@@ -1055,13 +1302,13 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     sel?.let { m ->
         Dialog(onDismissRequest = { sel = null }) {
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(8.dp)) {
-                if (m.mine && m.v.isEmpty()) MenuItem("edit", "Редактировать") { sel = null; editText = m.t; editing = m }
-                MenuItem("forward", "Переслать") { sel = null; fwdMsg = m }
-                MenuItem("trash", "Удалить у себя") {
+                if (m.mine && m.v.isEmpty()) MenuItem("edit", L("Редактировать")) { sel = null; editText = m.t; editing = m }
+                MenuItem("forward", L("Переслать")) { sel = null; fwdMsg = m }
+                MenuItem("trash", L("Удалить у себя")) {
                     sel = null; hidden = hidden + m.k
                     sc.launch { try { withContext(Dispatchers.IO) { Net.hide(peer, m.k) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e } }
                 }
-                if (m.mine) MenuItem("trash", "Удалить у всех") {
+                if (m.mine) MenuItem("trash", L("Удалить у всех")) {
                     sel = null; msgs = msgs.filter { it.k != m.k }
                     sc.launch { try { withContext(Dispatchers.IO) { Net.deleteMsg(peer, m) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
                 }
@@ -1071,11 +1318,11 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     editing?.let { m ->
         Dialog(onDismissRequest = { editing = null }) {
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Редактировать сообщение", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
-                Field(editText, { editText = it }, "текст", Modifier.fillMaxWidth())
+                Text(L("Редактировать сообщение"), fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
+                Field(editText, { editText = it }, L("текст"), Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f).press { editing = null }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center) { Text("Отмена", fontWeight = FontWeight.ExtraBold, color = T.txt) }
+                        contentAlignment = Alignment.Center) { Text(L("Отмена"), fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         val t = editText.trim()
                         editing = null
@@ -1084,7 +1331,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                             sc.launch { try { withContext(Dispatchers.IO) { Net.editMsg(peer, m.k, t) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
                         }
                     }.clip(RoundedCornerShape(18.dp)).background(T.fire).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("Сохранить", fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
+                        Text(L("Сохранить"), fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
                     }
                 }
             }
@@ -1093,7 +1340,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     fwdMsg?.let { m ->
         Dialog(onDismissRequest = { fwdMsg = null }) {
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Переслать в…", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp, modifier = Modifier.padding(6.dp))
+                Text(L("Переслать в…"), fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp, modifier = Modifier.padding(6.dp))
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     targets.entries.sortedBy { it.value }.forEach { (id, nm) ->
                         Row(Modifier.fillMaxWidth().press {
@@ -1113,11 +1360,11 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     if (confirmClear) {
         Dialog(onDismissRequest = { confirmClear = false }) {
             Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Очистить историю?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
-                Text("Сообщения исчезнут только у вас. У собеседников всё останется.", color = T.muted)
+                Text(L("Очистить историю?"), fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
+                Text(L("Сообщения исчезнут только у вас. У собеседников всё останется."), color = T.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.weight(1f).press { confirmClear = false }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center) { Text("Отмена", fontWeight = FontWeight.ExtraBold, color = T.txt) }
+                        contentAlignment = Alignment.Center) { Text(L("Отмена"), fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         confirmClear = false
                         val lk = msgs.lastOrNull { !it.k.startsWith("local") }?.k
@@ -1126,13 +1373,13 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                             sc.launch { try { withContext(Dispatchers.IO) { Net.setCleared(peer, lk) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
                         }
                     }.clip(RoundedCornerShape(18.dp)).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-                        Text("Очистить", fontWeight = FontWeight.ExtraBold, color = Color.White)
+                        Text(L("Очистить"), fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                 }
             }
         }
     }
-    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить")
+    if (!T.fHead) Head(name, onBack, true, isG, exit, false, null, avF, info, PS.imgs[peer], if (isG) L("Выйти") else L("Удалить"))
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
@@ -1147,12 +1394,12 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             Column(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 12.dp)
                 .graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(1f, 0f) }
                 .width(250.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
-                if (!isG) MenuItem("block", if (blocked) "Разблокировать" else "Заблокировать") { menu = false; toggleBlock() }
-                MenuItem("clear", "Очистить историю") { menu = false; confirmClear = true }
-                MenuItem("trash", if (isG) "Выйти из группы" else "Удалить контакт") { menu = false; confirm = true }
+                if (!isG) MenuItem("block", if (blocked) L("Разблокировать") else L("Заблокировать")) { menu = false; toggleBlock() }
+                MenuItem("clear", L("Очистить историю")) { menu = false; confirmClear = true }
+                MenuItem("trash", if (isG) L("Выйти из группы") else L("Удалить контакт")) { menu = false; confirm = true }
             }
         }
-        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer], if (isG) "Выйти" else "Удалить") }
+        if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer], if (isG) L("Выйти") else L("Удалить")) }
         if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }) }
     }
     if (!T.fInput) {
@@ -1252,13 +1499,13 @@ fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Bo
             Spacer(Modifier.width(8.dp))
             Box(Modifier.size(12.dp).graphicsLayer { alpha = pulse }.clip(CircleShape).background(Color(0xFFE8321F)))
             Spacer(Modifier.width(10.dp))
-            Text("Запись  %d:%02d".format(secs / 60, secs % 60), color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            Text("Отмена", color = T.muted, fontWeight = FontWeight.Bold, modifier = Modifier.press(onCancelRec).padding(12.dp))
+            Text(L("Запись  %d:%02d").format(secs / 60, secs % 60), color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            Text(L("Отмена"), color = T.muted, fontWeight = FontWeight.Bold, modifier = Modifier.press(onCancelRec).padding(12.dp))
             Box(Modifier.size(48.dp).press(onSendRec).clip(CircleShape).background(T.pal[T.accent][0]).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
                 Ic("send", ON_FIRE, Modifier.size(24.dp))
             }
         } else {
-            Field(txt, onTxt, "Сообщение", Modifier.weight(1f), onSend, false, float)
+            Field(txt, onTxt, L("Сообщение"), Modifier.weight(1f), onSend, false, float)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(if (active) T.pal[T.accent][0] else T.a1).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
                 Ic(if (active) "send" else "mic", ON_FIRE, Modifier.size(24.dp))
@@ -1455,7 +1702,7 @@ fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
 @Composable
 fun LogBlock(version: String, lines: List<String>) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Версия $version", fontWeight = FontWeight.ExtraBold, color = T.a1, fontSize = 16.sp)
+        Text(L("Версия ") + version, fontWeight = FontWeight.ExtraBold, color = T.a1, fontSize = 16.sp)
         lines.forEach { Text("• $it", color = T.txt) }
     }
 }
@@ -1471,14 +1718,14 @@ fun dayLabel(ts: Long): String {
         return y.timeInMillis
     }
     val d = Math.round((mid(now) - mid(c)) / 86400000.0).toInt()
-    val months = listOf("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря")
-    val days = listOf("Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота")
+    val months = listOf(L("января"), L("февраля"), L("марта"), L("апреля"), L("мая"), L("июня"), L("июля"), L("августа"), L("сентября"), L("октября"), L("ноября"), L("декабря"))
+    val days = listOf(L("Воскресенье"), L("Понедельник"), L("Вторник"), L("Среда"), L("Четверг"), L("Пятница"), L("Суббота"))
     return when {
-        d <= 0 -> "Сегодня"
-        d == 1 -> "Вчера"
+        d <= 0 -> L("Сегодня")
+        d == 1 -> L("Вчера")
         d < 7 -> days[c.get(Calendar.DAY_OF_WEEK) - 1]
         c.get(Calendar.YEAR) == now.get(Calendar.YEAR) -> "${c.get(Calendar.DAY_OF_MONTH)} ${months[c.get(Calendar.MONTH)]}"
-        else -> "${c.get(Calendar.DAY_OF_MONTH)} ${months[c.get(Calendar.MONTH)]} ${c.get(Calendar.YEAR)} г."
+        else -> "${c.get(Calendar.DAY_OF_MONTH)} ${months[c.get(Calendar.MONTH)]} ${c.get(Calendar.YEAR)}" + L(" г.")
     }
 }
 
@@ -1504,7 +1751,7 @@ fun DayChip(label: String) {
 @Composable
 fun BlockedBar(onUnblock: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Вы заблокировали этого человека. Его сообщения вам не показываются.", color = T.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        GradBtn("Разблокировать") { onUnblock() }
+        Text(L("Вы заблокировали этого человека. Его сообщения вам не показываются."), color = T.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        GradBtn(L("Разблокировать")) { onUnblock() }
     }
 }
