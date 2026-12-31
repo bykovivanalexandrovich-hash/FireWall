@@ -88,6 +88,14 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.hsl
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.BiasAlignment
 import java.util.Calendar
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -126,6 +134,7 @@ import androidx.compose.foundation.rememberScrollState
 
 object T {
     var dark by mutableStateOf(false)
+    var old by mutableStateOf(false)
     var accent by mutableStateOf(0)
     var listMode by mutableStateOf(false)
     var fInput by mutableStateOf(false)
@@ -139,28 +148,56 @@ object T {
         listOf(Color(0xFFF0447F), Color(0xFFFF5FA2), Color(0xFFFFC2DE)),
         listOf(Color(0xFF9A6BFF), Color(0xFFB06BFF), Color(0xFFFFB6F0))
     )
-    val fire get() = Brush.linearGradient(pal[accent])
-    val a1 get() = pal[accent][1]
-    val a2 get() = pal[accent][2]
-    val bg get() = if (dark) Color(0xFF140C0A) else Color(0xFFFFF8F1)
-    val ink get() = if (dark) Color(0xFF5A4038) else Color(0xFF3A2A25)
-    val tile get() = if (dark) Color(0xFF2A1B16) else Color(0xFFEBD9CD)
-    val txt get() = if (dark) Color(0xFFFFF1E6) else Color(0xFF2B140C)
-    val muted get() = if (dark) Color(0xFFB89888) else Color(0xFF8A6A5C)
-    val other get() = if (dark) Color(0xFF2E1D17) else Color(0xFFF3E4DA)
-    val dots get() = if (dark) Color(0xFF4A3730) else Color(0xFFC9B2A5)
-    val avaFill get() = if (dark) Color(0xFF4A3028) else Color(0xFFFFE0C2)
-    val avaRing get() = a1
-    val avaFg get() = if (dark) Color(0xFFFFD9B8) else Color(0xFF3A2A25)
-    val glass get() = if (dark) Color(0xB3221612) else Color(0xB3FFFFFF)
-    val glassLine get() = if (dark) Color(0x33FFFFFF) else Color(0x33000000)
+    val hues = listOf(18f, 205f, 140f, 335f, 265f)
+    private fun c(s: Float, l: Float): Color = Color.hsl(hues[accent], s, l)
+    val prim: Color get() = if (dark) c(0.85f, 0.72f) else c(0.78f, 0.40f)
+    val onPrim: Color get() = if (dark) c(0.60f, 0.12f) else Color.White
+    val primC: Color get() = if (dark) c(0.40f, 0.24f) else c(0.85f, 0.88f)
+    val onPrimC: Color get() = if (dark) c(0.85f, 0.90f) else c(0.70f, 0.14f)
+    val onFire: Color get() = if (old) Color(0xFF2B140C) else onPrim
+    val fire: Brush get() = if (old) Brush.linearGradient(pal[accent]) else SolidColor(prim)
+    val a1: Color get() = if (old) pal[accent][1] else prim
+    val a2: Color get() = if (old) pal[accent][2] else prim
+    val bg: Color get() = if (old) (if (dark) Color(0xFF140C0A) else Color(0xFFFFF8F1)) else (if (dark) c(0.30f, 0.07f) else c(0.55f, 0.975f))
+    val ink: Color get() = if (old) (if (dark) Color(0xFF5A4038) else Color(0xFF3A2A25)) else (if (dark) c(0.14f, 0.55f) else c(0.15f, 0.45f))
+    val tile: Color get() = if (old) (if (dark) Color(0xFF2A1B16) else Color(0xFFEBD9CD)) else (if (dark) c(0.24f, 0.18f) else c(0.40f, 0.90f))
+    val txt: Color get() = if (old) (if (dark) Color(0xFFFFF1E6) else Color(0xFF2B140C)) else (if (dark) c(0.45f, 0.94f) else c(0.50f, 0.10f))
+    val muted: Color get() = if (old) (if (dark) Color(0xFFB89888) else Color(0xFF8A6A5C)) else (if (dark) c(0.20f, 0.72f) else c(0.18f, 0.38f))
+    val other: Color get() = if (old) (if (dark) Color(0xFF2E1D17) else Color(0xFFF3E4DA)) else (if (dark) c(0.26f, 0.12f) else c(0.42f, 0.94f))
+    val dots: Color get() = if (old) (if (dark) Color(0xFF4A3730) else Color(0xFFC9B2A5)) else (if (dark) c(0.18f, 0.30f) else c(0.20f, 0.80f))
+    val avaFill: Color get() = if (old) (if (dark) Color(0xFF4A3028) else Color(0xFFFFE0C2)) else primC
+    val avaRing: Color get() = if (old) a1 else primC
+    val avaFg: Color get() = if (old) (if (dark) Color(0xFFFFD9B8) else Color(0xFF3A2A25)) else onPrimC
+    val glass: Color get() = if (dark) Color(0xB3221612) else Color(0xB3FFFFFF)
+    val glassLine: Color get() = if (dark) Color(0x33FFFFFF) else Color(0x33000000)
+    val wall: Color get() = if (dark) c(0.32f, 0.095f) else c(0.50f, 0.93f)
 }
+
+fun Modifier.bdr(w: Dp, shape: Shape): Modifier = if (T.old) border(w, T.ink, shape) else this
+fun Modifier.outl(w: Dp, shape: Shape): Modifier = if (T.old) border(w, T.ink, shape) else border(1.5.dp, T.ink.copy(alpha = 0.55f), shape)
+fun Modifier.card(): Modifier = if (T.old) clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)) else clip(RoundedCornerShape(32.dp)).background(T.tile)
+fun Modifier.menuSurface(): Modifier = if (T.old) clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)) else clip(RoundedCornerShape(28.dp)).background(T.tile)
+fun Modifier.fieldSurface(): Modifier = if (T.old) clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp)) else clip(RoundedCornerShape(28.dp)).background(T.other)
+fun Modifier.fabSurface(): Modifier = if (T.old) clip(RoundedCornerShape(16.dp)).background(T.a2).border(6.dp, T.ink, RoundedCornerShape(16.dp)) else shadow(8.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.a2)
+fun Modifier.capsuleSurface(hz: HazeState): Modifier = if (T.old) hazeChild(state = hz, shape = CircleShape).clip(CircleShape).background(T.glass.copy(alpha = 0.35f)).border(1.dp, T.glassLine, CircleShape) else shadow(10.dp, CircleShape).clip(CircleShape).background(T.tile)
+fun Modifier.dotsBox(): Modifier = if (T.old) clip(RoundedCornerShape(20.dp)).background(T.dots).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp) else padding(horizontal = 12.dp, vertical = 8.dp)
+fun btnShape(): Shape = if (T.old) btnShape() else CircleShape
+fun bubbleShape(mine: Boolean): Shape = if (T.old) RoundedCornerShape(16.dp) else RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = if (mine) 22.dp else 6.dp, bottomEnd = if (mine) 6.dp else 22.dp)
+fun segShape(i: Int, n: Int): Shape {
+    if (T.old) return RoundedCornerShape(16.dp)
+    val big = 28.dp; val small = 6.dp
+    val top = if (i == 0) big else small
+    val bot = if (i == n - 1) big else small
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bot, bottomEnd = bot)
+}
+fun sendBg(active: Boolean): Color = if (T.old) (if (active) T.pal[T.accent][0] else T.a1) else (if (active) T.prim else T.primC)
+fun sendFg(active: Boolean): Color = if (T.old) ON_FIRE else (if (active) T.onPrim else T.onPrimC)
 fun saveUi(sp: SharedPreferences) {
     sp.edit().putBoolean("fi", T.fInput).putBoolean("fh", T.fHead).putBoolean("bb", T.blurBg).putBoolean("gb", T.gBub).putInt("accent", T.accent).apply()
 }
-val ON_FIRE = Color(0xFF2B140C)
+val ON_FIRE: Color get() = T.onFire
 
-const val APP_VERSION = "2.11"
+const val APP_VERSION = "3.0"
 
 object Lang { var en by mutableStateOf(false) }
 
@@ -206,8 +243,6 @@ val EN: Map<String, String> = mapOf(
     "Контакты списком, как в обычных мессенджерах. Нижняя панель превращается в капсулу с размытием." to "Contacts as a list, like in regular messengers. The bottom bar turns into a blurred capsule.",
     "Логи обновлений" to "Update log",
     "Смена языка приложения: русский и английский" to "App language switch: Russian and English",
-    "Внизу настроек название, система и версия; пять нажатий открывают Debug Settings" to "Name, system and version at the bottom of settings; five taps open Debug Settings",
-    "Debug: контакты списком и плавающая капсула с размытием вместо нижней панели" to "Debug: contacts as a list and a floating blurred capsule instead of the bottom bar",
     "Кнопка меню чата стоит в правом верхнем углу" to "Chat menu button is in the top right corner",
     "Версия приложения подтягивается автоматически" to "App version is picked up automatically",
     "Вернули время у каждого сообщения" to "Message time is back on every message",
@@ -335,9 +370,11 @@ val EN: Map<String, String> = mapOf(
     "Приложение не заменяет экстренные службы и не подходит для секретной информации: сквозного шифрования нет. Мы не отвечаем за потерянные сообщения и косвенный ущерб в пределах, допустимых законом." to "The app is not a replacement for emergency services and is not suitable for secret information: there is no end-to-end encryption. We are not liable for lost messages or indirect damage to the extent permitted by law.",
     "Изменение условий" to "Changes to the terms",
     "Условия могут меняться вместе с приложением. Если вы продолжаете пользоваться FireWall после обновления, вы принимаете новую версию." to "The terms may change along with the app. If you keep using FireWall after an update, you accept the new version.",
-    "Раздел «Условия использования»" to "“Terms of Use” section",
-    "Контакты в режиме списка лежат на отдельных плашках" to "In list mode, contacts sit on separate cards",
-    "Заголовок в режиме списка по центру, нижняя капсула стала больше" to "In list mode the title is centered and the bottom capsule is bigger"
+    "Раздел «Условия использования»" to "“Terms of Use” section",,
+    "Старый дизайн" to "Old design",
+    "Новый дизайн в стиле Material 3 Expressive: тональные поверхности, сегментированные списки, плавающая панель и пружинная анимация" to "New Material 3 Expressive design: tonal surfaces, segmented lists, a floating toolbar and spring animations",
+    "Темы красят всё приложение в свой оттенок, а не только акценты" to "Themes now tint the whole app, not just the accents",
+    "Обои в чате с узорами в цвет темы" to "Chat wallpaper with patterns in the theme color"
 )
 
 fun L(s: String): String = if (Lang.en) (EN[s] ?: s) else s
@@ -615,6 +652,7 @@ class FireWallActivity : ComponentActivity() {
         Net.nick = sp.getString("nick", "") ?: ""
         T.dark = sp.getBoolean("dark", false)
         T.listMode = sp.getBoolean("list", false)
+        T.old = sp.getBoolean("old", false)
         Lang.en = when (sp.getString("lang", "")) { "en" -> true; "ru" -> false; else -> Locale.getDefault().language != "ru" }
         T.accent = sp.getInt("accent", 0).coerceIn(0, T.pal.size - 1)
         setContent { App(sp) }
@@ -661,7 +699,7 @@ fun Ava(m: Modifier, group: Boolean = false, fill: Color? = null, img: ImageBitm
 
 @Composable
 fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifier, onGo: () -> Unit = {}, password: Boolean = false, plain: Boolean = false) {
-    Box((if (plain) mod else mod.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Box((if (plain) mod else mod.fieldSurface()).padding(horizontal = 18.dp, vertical = 14.dp)) {
         if (v.isEmpty()) Text(hint, color = T.muted, fontSize = 16.sp)
         BasicTextField(v, onV, singleLine = true, textStyle = WIDE_STYLE.merge(TextStyle(fontSize = 16.sp, color = T.txt)),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -671,7 +709,7 @@ fun Field(v: String, onV: (String) -> Unit, hint: String, mod: Modifier = Modifi
 }
 
 @Composable
-fun GradBtn(t: String, onClick: () -> Unit) {
+fun GradBtnOld(t: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(22.dp)).background(T.fire).border(4.dp, T.ink, RoundedCornerShape(22.dp)).padding(vertical = 13.dp),
         contentAlignment = Alignment.Center) { Text(t, fontWeight = FontWeight.ExtraBold, color = ON_FIRE) }
 }
@@ -682,14 +720,14 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = f
         .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.press(onBack).padding(horizontal = 12.dp, vertical = 8.dp)) { Ic("back", T.txt, Modifier.size(22.dp)) }
+            HeadBtn("back", onBack)
             if (ava) { Ava(Modifier.width(40.dp).then(if (onInfo != null) Modifier.press(onInfo) else Modifier), group, avFill, avImg); Spacer(Modifier.width(10.dp)) }
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (onExit != null) {
-                Box(Modifier.press(onExit).padding(horizontal = 12.dp, vertical = 8.dp)) { Ic("dots", T.txt, Modifier.size(22.dp)) }
+                HeadBtn("dots", onExit)
             }
         }
-        if (!float) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
+        if (!float && T.old) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
     }
 }
 
@@ -744,9 +782,9 @@ fun Login(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().background(T.bg).padding(28.dp), verticalArrangement = Arrangement.Center) {
         Text("FireWall", color = T.a1, fontSize = 52.sp, fontFamily = WIDE)
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp))) {
+        Row(Modifier.fillMaxWidth().then(if (T.old) Modifier.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp)) else Modifier.clip(CircleShape).background(T.other).padding(4.dp))) {
             listOf(true to L("Регистрация"), false to L("Вход")).forEach { (mode, label) ->
-                Box(Modifier.weight(1f).press { reg = mode; msg = "" }
+                Box(Modifier.weight(1f).press { reg = mode; msg = "" }.then(if (T.old) Modifier else Modifier.clip(CircleShape))
                     .background(if (reg == mode) T.fire else SolidColor(Color.Transparent)).padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center) {
                     Text(label, fontWeight = FontWeight.ExtraBold, color = if (reg == mode) ON_FIRE else T.txt)
@@ -817,6 +855,7 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
     val dens = LocalDensity.current
     val hz = remember { HazeState() }
     val list = T.listMode
+    val gap = if (T.old) 4.dp else 8.dp
     val bias by animateFloatAsState(if (list) 0f else -1f, spring(dampingRatio = 0.8f, stiffness = 220f), label = "capx")
     val sz by animateDpAsState(if (list) 52.dp else 66.dp, animationSpec = spring(dampingRatio = 0.8f, stiffness = 260f), label = "capsz")
     Box(Modifier.fillMaxSize()) {
@@ -826,9 +865,10 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                     Column(Modifier.fillMaxSize()) {
                         Text("FireWall", color = T.a1, fontSize = 30.sp, fontFamily = WIDE, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 12.dp))
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp)) {
-                            items(ids, key = { it }) { id ->
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).press { openChat(id) }
-                                    .clip(RoundedCornerShape(22.dp)).background(T.tile).border(3.dp, T.ink, RoundedCornerShape(22.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            itemsIndexed(ids, key = { _, id -> id }) { idx, id ->
+                                val ls: Shape = if (T.old) RoundedCornerShape(22.dp) else segShape(idx, ids.size)
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (T.old) 5.dp else 1.dp).press { openChat(id) }
+                                    .clip(ls).background(if (T.old) T.tile else T.other).bdr(3.dp, ls).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Ava(Modifier.width(54.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
                                     Spacer(Modifier.width(14.dp))
                                     Column(Modifier.weight(1f)) {
@@ -842,14 +882,14 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                 } else {
                     Box(Modifier.fillMaxSize()) {
                         Column(Modifier.padding(top = 40.dp)) {
-                            Box(Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(T.ink).padding(5.dp)) {
-                                Box(Modifier.clip(RoundedCornerShape(31.dp))) {
+                            Box(if (T.old) Modifier.padding(horizontal = 18.dp).clip(RoundedCornerShape(36.dp)).background(T.ink).padding(5.dp) else Modifier.padding(horizontal = 14.dp)) {
+                                Box(if (T.old) Modifier.clip(RoundedCornerShape(31.dp)) else Modifier) {
                                     HorizontalPager(ps) { p ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            for (r in 0 until 5) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                                            for (r in 0 until 5) Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                                 for (c in 0 until 4) {
                                                     val id = ids.getOrNull(p * 20 + r * 4 + c)
-                                                    Box(Modifier.weight(1f).aspectRatio(1.1f).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
+                                                    Box(Modifier.weight(1f).aspectRatio(1.1f).clip(if (T.old) RectangleShape else RoundedCornerShape(26.dp)).background(T.tile).then(if (id != null) Modifier.press { openChat(id) } else Modifier),
                                                         contentAlignment = Alignment.Center) {
                                                         if (id != null) {
                                                             Ava(Modifier.fillMaxWidth(0.6f).padding(bottom = 9.dp), id.startsWith("g:"), PS.fill(id), PS.imgs[id])
@@ -864,17 +904,15 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
                                     }
                                 }
                             }
-                            Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).clip(RoundedCornerShape(20.dp)).background(T.dots)
-                                .border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                            Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp).dotsBox(),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 for (i in 0 until pages) {
                                     val w by animateDpAsState(if (ps.currentPage == i) 22.dp else 8.dp, label = "dot")
-                                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) T.a1 else T.ink))
+                                    Box(Modifier.width(w).height(8.dp).clip(CircleShape).background(if (ps.currentPage == i) T.a1 else (if (T.old) T.ink else T.dots)))
                                 }
                             }
                             Box(Modifier.padding(start = 24.dp, top = 26.dp)) {
-                                Box(Modifier.size(66.dp).press { menu = !menu }.clip(RoundedCornerShape(16.dp))
-                                    .background(T.a2).border(6.dp, T.ink, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(if (T.old) 66.dp else 72.dp).press { menu = !menu }.fabSurface(), contentAlignment = Alignment.Center) {
                                     Ic("plus", ON_FIRE, Modifier.size(34.dp))
                                 }
                                 if (menu && !list) {
@@ -892,14 +930,14 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
         }
         val cap = CircleShape
         Row(Modifier.align(BiasAlignment(bias, 1f)).padding(horizontal = 18.dp, vertical = 26.dp)
-            .hazeChild(state = hz, shape = cap).clip(cap).background(T.glass.copy(alpha = 0.35f)).border(1.dp, T.glassLine, cap).padding(10.dp),
+            .capsuleSurface(hz).padding(10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(sz).press { openSheet("me") }, contentAlignment = Alignment.Center) {
                 Ava(Modifier.size(sz), false, PS.fill(Net.uid), PS.imgs[Net.uid])
             }
             AnimatedVisibility(list) {
                 Box(Modifier.padding(start = 0.dp)) {
-                    Box(Modifier.size(sz).press { menu = !menu }.clip(CircleShape).background(T.a2).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(sz).press { menu = !menu }.clip(CircleShape).background(T.a2).bdr(3.dp, CircleShape), contentAlignment = Alignment.Center) {
                         Ic("plus", ON_FIRE, Modifier.size(sz * 0.5f))
                     }
                     if (menu && list) {
@@ -921,7 +959,7 @@ fun PlusMenu(originX: Float, close: () -> Unit, openSheet: (String) -> Unit) {
     val k = remember { Animatable(0.5f) }
     LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
     Column(Modifier.graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(originX, 0f) }
-        .width(230.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
+        .width(230.dp).menuSurface().padding(6.dp)) {
         MenuItem("plus", L("Добавить друга")) { close(); openSheet("add") }
         MenuItem("group", L("Создать группу")) { close(); openSheet("group") }
     }
@@ -980,7 +1018,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
                             Ava(Modifier.width(40.dp), false, PS.fill(id), PS.imgs[id])
                             Spacer(Modifier.width(12.dp))
                             Text(name, color = T.txt, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) T.fire else SolidColor(Color.Transparent)).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) T.fire else SolidColor(Color.Transparent)).outl(3.dp, CircleShape), contentAlignment = Alignment.Center) {
                                 if (on) Ic("check", ON_FIRE, Modifier.size(16.dp))
                             }
                         }
@@ -1033,6 +1071,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "debug" -> {
             Head("Debug Settings", onClose)
             Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ToggleRow(L("Старый дизайн"), T.old) { T.old = !T.old; sp.edit().putBoolean("old", T.old).apply() }
                 ToggleRow(L("Типичное расположение контактов"), T.listMode) { T.listMode = !T.listMode; sp.edit().putBoolean("list", T.listMode).apply() }
                 Text(L("Контакты списком, как в обычных мессенджерах. Нижняя панель превращается в капсулу с размытием."), color = T.muted)
             }
@@ -1040,8 +1079,9 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "log" -> {
             Head(L("Логи обновлений"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                LogBlock("2.11", listOf(L("Раздел «Условия использования»"), L("Контакты в режиме списка лежат на отдельных плашках"), L("Заголовок в режиме списка по центру, нижняя капсула стала больше")))
-                LogBlock("2.10", listOf(L("Смена языка приложения: русский и английский"), L("Внизу настроек название, система и версия; пять нажатий открывают Debug Settings"), L("Debug: контакты списком и плавающая капсула с размытием вместо нижней панели")))
+                LogBlock("3.0", listOf(L("Новый дизайн в стиле Material 3 Expressive: тональные поверхности, сегментированные списки, плавающая панель и пружинная анимация"), L("Темы красят всё приложение в свой оттенок, а не только акценты"), L("Обои в чате с узорами в цвет темы")))
+                LogBlock("2.11", listOf(L("Раздел «Условия использования»")))
+                LogBlock("2.10", listOf(L("Смена языка приложения: русский и английский")))
                 LogBlock("2.9.1", listOf(L("Кнопка меню чата стоит в правом верхнем углу"), L("Версия приложения подтягивается автоматически")))
                 LogBlock("2.9", listOf(L("Вернули время у каждого сообщения"), L("Меню чата (три точки): заблокировать, очистить историю, удалить контакт или выйти из группы"), L("Долгое нажатие на сообщение: редактировать, переслать, удалить у себя и у всех")))
                 LogBlock("2.8", listOf(L("Отметки о прочтении: одна галочка отправлено, две прочитано"), L("Даты над сообщениями: Сегодня, Вчера, день недели или дата"), L("Убрано время у каждого сообщения")))
@@ -1140,15 +1180,17 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             Head(L("Настройки"), onClose)
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(L("Тёмная тема"), fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
-                        Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
+                    Column(verticalArrangement = Arrangement.spacedBy(if (T.old) 14.dp else 2.dp)) {
+                        Row(Modifier.fillMaxWidth().then(if (T.old) Modifier else Modifier.clip(segShape(0, 6)).background(T.other).padding(horizontal = 18.dp, vertical = 10.dp)), verticalAlignment = Alignment.CenterVertically) {
+                            Text(L("Тёмная тема"), fontWeight = FontWeight.ExtraBold, color = T.txt, modifier = Modifier.weight(1f))
+                            Toggle(T.dark) { T.dark = !T.dark; sp.edit().putBoolean("dark", T.dark).apply() }
+                        }
+                        NavRow(L("Язык / Language"), segShape(1, 6)) { onNav("lang") }
+                        NavRow(L("Персонализация"), segShape(2, 6)) { onNav("pers") }
+                        NavRow(L("Что нового (логи обновлений)"), segShape(3, 6)) { onNav("log") }
+                        NavRow(L("Конфиденциальность"), segShape(4, 6)) { onNav("privacy") }
+                        NavRow(L("Условия использования"), segShape(5, 6)) { onNav("terms") }
                     }
-                    NavRow(L("Язык / Language")) { onNav("lang") }
-                    NavRow(L("Персонализация")) { onNav("pers") }
-                    NavRow(L("Что нового (логи обновлений)")) { onNav("log") }
-                    NavRow(L("Конфиденциальность")) { onNav("privacy") }
-                    NavRow(L("Условия использования")) { onNav("terms") }
                     Text(L("Сообщения хранятся в вашей базе Firebase."), color = T.muted)
                     GradBtn(L("Выйти из профиля")) {
                         sp.edit().remove("uid").remove("refresh").remove("nick").apply()
@@ -1186,7 +1228,7 @@ fun Bubble(m: Msg, peer: String, reads: Map<String, String>, onLong: (Msg) -> Un
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 290.dp)
             .graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = ((a.value - 0.8f) * 5f).coerceIn(0f, 1f) }
-            .clip(RoundedCornerShape(16.dp))
+            .clip(bubbleShape(m.mine))
             .background(if (m.mine) T.fire else SolidColor(if (T.gBub) T.glass else T.other))
             .then(if (T.gBub) Modifier.border(1.dp, T.glassLine, RoundedCornerShape(16.dp)) else Modifier)
             .pointerInput(m) { detectTapGestures(onLongPress = { onLong(m) }) }
@@ -1297,12 +1339,12 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     if (confirm) {
         Dialog(onDismissRequest = { confirm = false }) {
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp),
+            Column(Modifier.card().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text((if (peer.startsWith("g:")) L("Выйти из группы") else L("Удалить контакт")) + " «" + name + "»?", fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
                 Text(if (peer.startsWith("g:")) L("Группа пропадёт из вашего списка, вернуться в неё будет нельзя.") else L("Контакт пропадёт из вашего списка. Переписка в базе сохранится: если добавить его снова, она вернётся."), color = T.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f).press { confirm = false }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
+                    Box(Modifier.weight(1f).press { confirm = false }.clip(btnShape()).outl(3.dp, btnShape()).padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) { Text(L("Отмена"), fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         confirm = false
@@ -1310,7 +1352,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                             try { withContext(Dispatchers.IO) { if (peer.startsWith("g:")) Net.leaveGroup(peer.substring(2)) else Net.removeContact(peer) }; left = true; onLeave() }
                             catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
                         }
-                    }.clip(RoundedCornerShape(18.dp)).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp),
+                    }.clip(btnShape()).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) { Text(if (peer.startsWith("g:")) L("Выйти") else L("Удалить"), fontWeight = FontWeight.ExtraBold, color = Color.White) }
                 }
             }
@@ -1326,7 +1368,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     if (showInfo) {
         Dialog(onDismissRequest = { showInfo = false }) {
             val bio = PS.map[peer]?.bio ?: ""
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(24.dp),
+            Column(Modifier.card().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Ava(Modifier.width(96.dp), false, avF, PS.imgs[peer])
                 Text(name, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = T.txt)
@@ -1337,7 +1379,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     sel?.let { m ->
         Dialog(onDismissRequest = { sel = null }) {
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(8.dp)) {
+            Column(Modifier.card().padding(8.dp)) {
                 if (m.mine && m.v.isEmpty()) MenuItem("edit", L("Редактировать")) { sel = null; editText = m.t; editing = m }
                 MenuItem("forward", L("Переслать")) { sel = null; fwdMsg = m }
                 MenuItem("trash", L("Удалить у себя")) {
@@ -1353,11 +1395,11 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     editing?.let { m ->
         Dialog(onDismissRequest = { editing = null }) {
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(L("Редактировать сообщение"), fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
                 Field(editText, { editText = it }, L("текст"), Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f).press { editing = null }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
+                    Box(Modifier.weight(1f).press { editing = null }.clip(btnShape()).outl(3.dp, btnShape()).padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) { Text(L("Отмена"), fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         val t = editText.trim()
@@ -1366,7 +1408,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                             msgs = msgs.map { if (it.k == m.k) it.copy(t = t, e = true) else it }
                             sc.launch { try { withContext(Dispatchers.IO) { Net.editMsg(peer, m.k, t) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
                         }
-                    }.clip(RoundedCornerShape(18.dp)).background(T.fire).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    }.clip(btnShape()).background(T.fire).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                         Text(L("Сохранить"), fontWeight = FontWeight.ExtraBold, color = ON_FIRE)
                     }
                 }
@@ -1375,7 +1417,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     fwdMsg?.let { m ->
         Dialog(onDismissRequest = { fwdMsg = null }) {
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.card().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(L("Переслать в…"), fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp, modifier = Modifier.padding(6.dp))
                 Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
                     targets.entries.sortedBy { it.value }.forEach { (id, nm) ->
@@ -1395,11 +1437,11 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     }
     if (confirmClear) {
         Dialog(onDismissRequest = { confirmClear = false }) {
-            Column(Modifier.clip(RoundedCornerShape(24.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(24.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(L("Очистить историю?"), fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 17.sp)
                 Text(L("Сообщения исчезнут только у вас. У собеседников всё останется."), color = T.muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.weight(1f).press { confirmClear = false }.clip(RoundedCornerShape(18.dp)).border(3.dp, T.ink, RoundedCornerShape(18.dp)).padding(vertical = 12.dp),
+                    Box(Modifier.weight(1f).press { confirmClear = false }.clip(btnShape()).outl(3.dp, btnShape()).padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) { Text(L("Отмена"), fontWeight = FontWeight.ExtraBold, color = T.txt) }
                     Box(Modifier.weight(1f).press {
                         confirmClear = false
@@ -1408,7 +1450,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
                             Clr.map = Clr.map + (ck(peer) to lk)
                             sc.launch { try { withContext(Dispatchers.IO) { Net.setCleared(peer, lk) } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } }
                         }
-                    }.clip(RoundedCornerShape(18.dp)).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                    }.clip(btnShape()).background(SolidColor(Color(0xFFE8321F))).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                         Text(L("Очистить"), fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                 }
@@ -1419,6 +1461,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     Box(Modifier.weight(1f).fillMaxWidth()) {
         Box(Modifier.fillMaxSize().then(
             if (useHaze) Modifier.haze(state = hz) else Modifier)) {
+            if (!T.old) ChatWallpaper()
             LazyColumn(Modifier.fillMaxSize(), state = ls,
                 contentPadding = PaddingValues(top = if (T.fHead) 84.dp else 10.dp, bottom = if (T.fInput) 90.dp else 10.dp)) {
                 items(rows, key = { it.key }) { r -> if (r.msg != null) Bubble(r.msg, peer, reads) { sel = it } else DayChip(r.label) }
@@ -1429,7 +1472,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             LaunchedEffect(Unit) { k.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
             Column(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 12.dp)
                 .graphicsLayer { scaleX = k.value; scaleY = k.value; alpha = ((k.value - 0.5f) * 2f).coerceIn(0f, 1f); transformOrigin = TransformOrigin(1f, 0f) }
-                .width(250.dp).clip(RoundedCornerShape(20.dp)).background(T.bg).border(4.dp, T.ink, RoundedCornerShape(20.dp)).padding(6.dp)) {
+                .width(250.dp).menuSurface().padding(6.dp)) {
                 if (!isG) MenuItem("block", if (blocked) L("Разблокировать") else L("Заблокировать")) { menu = false; toggleBlock() }
                 MenuItem("clear", L("Очистить историю")) { menu = false; confirmClear = true }
                 MenuItem("trash", if (isG) L("Выйти из группы") else L("Удалить контакт")) { menu = false; confirm = true }
@@ -1439,13 +1482,13 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }) }
     }
     if (!T.fInput) {
-        Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
+        if (T.old) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
         if (blocked) BlockedBar { toggleBlock() } else InputBar(txt, { txt = it }, ::send, false, null, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) })
     }
 }
 
 @Composable
-fun Toggle(on: Boolean, onClick: () -> Unit) {
+fun ToggleOld(on: Boolean, onClick: () -> Unit) {
     val x by animateDpAsState(if (on) 24.dp else 0.dp, animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f), label = "tg")
     Box(Modifier.press(onClick).width(56.dp).height(32.dp).clip(CircleShape)
         .background(if (on) T.fire else SolidColor(T.other)).border(3.dp, T.ink, CircleShape).padding(horizontal = 4.dp),
@@ -1537,14 +1580,14 @@ fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Bo
             Spacer(Modifier.width(10.dp))
             Text(L("Запись  %d:%02d").format(secs / 60, secs % 60), color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
             Text(L("Отмена"), color = T.muted, fontWeight = FontWeight.Bold, modifier = Modifier.press(onCancelRec).padding(12.dp))
-            Box(Modifier.size(48.dp).press(onSendRec).clip(CircleShape).background(T.pal[T.accent][0]).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).press(onSendRec).clip(CircleShape).background(sendBg(true)).bdr(3.dp, CircleShape), contentAlignment = Alignment.Center) {
                 Ic("send", ON_FIRE, Modifier.size(24.dp))
             }
         } else {
             Field(txt, onTxt, L("Сообщение"), Modifier.weight(1f), onSend, false, float)
             Spacer(Modifier.width(10.dp))
-            Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(if (active) T.pal[T.accent][0] else T.a1).border(3.dp, T.ink, CircleShape), contentAlignment = Alignment.Center) {
-                Ic(if (active) "send" else "mic", ON_FIRE, Modifier.size(24.dp))
+            Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(sendBg(active)).bdr(3.dp, CircleShape), contentAlignment = Alignment.Center) {
+                Ic(if (active) "send" else "mic", sendFg(active), Modifier.size(24.dp))
             }
         }
     }
@@ -1559,8 +1602,8 @@ fun ToggleRow(label: String, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun NavRow(label: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().press(onClick).clip(RoundedCornerShape(16.dp)).background(T.other).padding(horizontal = 16.dp, vertical = 14.dp),
+fun NavRow(label: String, shape: Shape = RoundedCornerShape(16.dp), onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().press(onClick).clip(shape).background(T.other).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = T.txt, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
         Ic("next", T.muted, Modifier.size(20.dp))
@@ -1569,7 +1612,7 @@ fun NavRow(label: String, onClick: () -> Unit) {
 
 @Composable
 fun PrivacyBlock(title: String, text: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.then(if (T.old) Modifier else Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(T.other).padding(18.dp)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, fontWeight = FontWeight.ExtraBold, color = T.txt, fontSize = 16.sp)
         Text(text, color = T.muted)
     }
@@ -1737,7 +1780,7 @@ fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
 
 @Composable
 fun LogBlock(version: String, lines: List<String>) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.then(if (T.old) Modifier else Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(T.other).padding(18.dp)), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(L("Версия ") + version, fontWeight = FontWeight.ExtraBold, color = T.a1, fontSize = 16.sp)
         lines.forEach { Text("• $it", color = T.txt) }
     }
@@ -1780,7 +1823,7 @@ fun buildRows(msgs: List<Msg>): List<ChatRow> {
 @Composable
 fun DayChip(label: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-        Text(label, color = T.muted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(T.other).padding(horizontal = 12.dp, vertical = 4.dp))
+        Text(label, color = T.muted, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (T.old) T.other else T.tile).padding(horizontal = 12.dp, vertical = 4.dp))
     }
 }
 
@@ -1789,5 +1832,104 @@ fun BlockedBar(onUnblock: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(L("Вы заблокировали этого человека. Его сообщения вам не показываются."), color = T.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         GradBtn(L("Разблокировать")) { onUnblock() }
+    }
+}
+
+@Composable
+fun GradBtn(t: String, onClick: () -> Unit) {
+    if (T.old) { GradBtnOld(t, onClick); return }
+    val src = remember { MIS() }
+    val pr by src.collectIsPressedAsState()
+    val r by animateDpAsState(if (pr) 14.dp else 30.dp, animationSpec = spring(dampingRatio = 0.5f, stiffness = 500f), label = "btnr")
+    val sc by animateFloatAsState(if (pr) 0.97f else 1f, label = "btns")
+    val h = LocalHapticFeedback.current
+    Box(Modifier.fillMaxWidth().graphicsLayer { scaleX = sc; scaleY = sc }.clip(RoundedCornerShape(r)).background(T.prim)
+        .clickable(interactionSource = src, indication = null) { h.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }
+        .padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+        Text(t, fontWeight = FontWeight.ExtraBold, color = T.onPrim)
+    }
+}
+
+@Composable
+fun Toggle(on: Boolean, onClick: () -> Unit) {
+    if (T.old) { ToggleOld(on, onClick); return }
+    val x by animateDpAsState(if (on) 22.dp else 0.dp, animationSpec = spring(dampingRatio = 0.5f, stiffness = 400f), label = "tg")
+    val ts by animateDpAsState(if (on) 24.dp else 16.dp, animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f), label = "ts")
+    Box(Modifier.press(onClick).width(56.dp).height(34.dp).clip(CircleShape)
+        .background(if (on) T.prim else T.tile).then(if (on) Modifier else Modifier.border(2.dp, T.ink.copy(alpha = 0.7f), CircleShape)),
+        contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.padding(start = 5.dp).offset(x = x).size(ts).clip(CircleShape).background(if (on) T.onPrim else T.ink), contentAlignment = Alignment.Center) {
+            if (on) Ic("check", T.prim, Modifier.size(14.dp))
+        }
+    }
+}
+
+@Composable
+fun HeadBtn(kind: String, onClick: () -> Unit) {
+    if (T.old) Box(Modifier.press(onClick).padding(horizontal = 12.dp, vertical = 8.dp)) { Ic(kind, T.txt, Modifier.size(22.dp)) }
+    else Box(Modifier.padding(horizontal = 4.dp).size(44.dp).press(onClick).clip(CircleShape).background(T.other), contentAlignment = Alignment.Center) { Ic(kind, T.txt, Modifier.size(22.dp)) }
+}
+
+@Composable
+fun ChatWallpaper() {
+    val doodle = T.prim.copy(alpha = if (T.dark) 0.10f else 0.11f)
+    Canvas(Modifier.fillMaxSize().background(T.wall)) {
+        val cell = 84.dp.toPx()
+        val w = 1.8.dp.toPx()
+        val cols = (size.width / cell).toInt() + 2
+        val rows = (size.height / cell).toInt() + 2
+        for (iy in 0 until rows) for (ix in 0 until cols) {
+            val cx = ix * cell + (if (iy % 2 == 0) 0f else cell / 2f) + cell * 0.25f
+            val cy = iy * cell + cell * 0.3f
+            val kind = (ix * 7 + iy * 13 + ix * iy) % 8
+            val rot = ((ix * 37 + iy * 61) % 60 - 30).toFloat()
+            rotate(rot, Offset(cx, cy)) { drawDoodle(kind, Offset(cx, cy), cell * 0.17f, doodle, w) }
+        }
+    }
+}
+
+fun DrawScope.drawDoodle(kind: Int, c: Offset, r: Float, color: Color, w: Float) {
+    val st = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val p = Path()
+    when (kind) {
+        0 -> drawCircle(color, r, c, style = st)
+        1 -> {
+            for (i in 0 until 10) {
+                val a = -PI / 2 + i * PI / 5
+                val rr = if (i % 2 == 0) r else r * 0.45f
+                val x = c.x + (cos(a) * rr).toFloat(); val y = c.y + (sin(a) * rr).toFloat()
+                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close(); drawPath(p, color, style = st)
+        }
+        2 -> {
+            drawRoundRect(color, Offset(c.x - r, c.y - r * 0.8f), Size(2 * r, 1.5f * r), CornerRadius(r * 0.5f), style = st)
+            p.moveTo(c.x - r * 0.4f, c.y + r * 0.7f); p.lineTo(c.x - r * 0.7f, c.y + r * 1.2f); p.lineTo(c.x, c.y + r * 0.7f)
+            drawPath(p, color, style = st)
+        }
+        3 -> {
+            p.moveTo(c.x, c.y + r * 0.9f)
+            p.cubicTo(c.x - r * 1.6f, c.y - r * 0.1f, c.x - r * 0.7f, c.y - r * 1.1f, c.x, c.y - r * 0.3f)
+            p.cubicTo(c.x + r * 0.7f, c.y - r * 1.1f, c.x + r * 1.6f, c.y - r * 0.1f, c.x, c.y + r * 0.9f)
+            drawPath(p, color, style = st)
+        }
+        4 -> {
+            p.moveTo(c.x - r, c.y)
+            p.cubicTo(c.x - r * 0.6f, c.y - r * 0.8f, c.x - r * 0.2f, c.y - r * 0.8f, c.x, c.y)
+            p.cubicTo(c.x + r * 0.2f, c.y + r * 0.8f, c.x + r * 0.6f, c.y + r * 0.8f, c.x + r, c.y)
+            drawPath(p, color, style = st)
+        }
+        5 -> {
+            drawLine(color, Offset(c.x - r * 0.8f, c.y), Offset(c.x + r * 0.8f, c.y), w, StrokeCap.Round)
+            drawLine(color, Offset(c.x, c.y - r * 0.8f), Offset(c.x, c.y + r * 0.8f), w, StrokeCap.Round)
+        }
+        6 -> {
+            p.moveTo(c.x, c.y - r); p.lineTo(c.x + r, c.y + r * 0.8f); p.lineTo(c.x - r, c.y + r * 0.8f); p.close()
+            drawPath(p, color, style = st)
+        }
+        else -> {
+            p.moveTo(c.x + r * 0.2f, c.y - r); p.lineTo(c.x - r * 0.5f, c.y + r * 0.1f); p.lineTo(c.x + r * 0.1f, c.y + r * 0.1f); p.lineTo(c.x - r * 0.2f, c.y + r)
+            drawPath(p, color, style = st)
+        }
     }
 }
