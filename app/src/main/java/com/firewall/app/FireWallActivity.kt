@@ -89,7 +89,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.hsl
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.Dp
@@ -149,7 +148,7 @@ object T {
         listOf(Color(0xFF9A6BFF), Color(0xFFB06BFF), Color(0xFFFFB6F0))
     )
     val hues = listOf(18f, 205f, 140f, 335f, 265f)
-    private fun c(s: Float, l: Float): Color = Color.hsl(hues[accent], s, l)
+    private fun c(s: Float, l: Float): Color = hslColor(hues[accent], s, l)
     val prim: Color get() = if (dark) c(0.85f, 0.72f) else c(0.78f, 0.40f)
     val onPrim: Color get() = if (dark) c(0.60f, 0.12f) else Color.White
     val primC: Color get() = if (dark) c(0.40f, 0.24f) else c(0.85f, 0.88f)
@@ -192,6 +191,22 @@ fun segShape(i: Int, n: Int): Shape {
 }
 fun sendBg(active: Boolean): Color = if (T.old) (if (active) T.pal[T.accent][0] else T.a1) else (if (active) T.prim else T.primC)
 fun sendFg(active: Boolean): Color = if (T.old) ON_FIRE else (if (active) T.onPrim else T.onPrimC)
+fun hslColor(h: Float, s: Float, l: Float): Color {
+    val c = (1f - Math.abs(2f * l - 1f)) * s
+    val hp = (h % 360f) / 60f
+    val x = c * (1f - Math.abs(hp % 2f - 1f))
+    val rgb = when {
+        hp < 1f -> Triple(c, x, 0f)
+        hp < 2f -> Triple(x, c, 0f)
+        hp < 3f -> Triple(0f, c, x)
+        hp < 4f -> Triple(0f, x, c)
+        hp < 5f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    val m = l - c / 2f
+    return Color(rgb.first + m, rgb.second + m, rgb.third + m)
+}
+
 fun saveUi(sp: SharedPreferences) {
     sp.edit().putBoolean("fi", T.fInput).putBoolean("fh", T.fHead).putBoolean("bb", T.blurBg).putBoolean("gb", T.gBub).putInt("accent", T.accent).apply()
 }
@@ -370,7 +385,7 @@ val EN: Map<String, String> = mapOf(
     "Приложение не заменяет экстренные службы и не подходит для секретной информации: сквозного шифрования нет. Мы не отвечаем за потерянные сообщения и косвенный ущерб в пределах, допустимых законом." to "The app is not a replacement for emergency services and is not suitable for secret information: there is no end-to-end encryption. We are not liable for lost messages or indirect damage to the extent permitted by law.",
     "Изменение условий" to "Changes to the terms",
     "Условия могут меняться вместе с приложением. Если вы продолжаете пользоваться FireWall после обновления, вы принимаете новую версию." to "The terms may change along with the app. If you keep using FireWall after an update, you accept the new version.",
-    "Раздел «Условия использования»" to "“Terms of Use” section",,
+    "Раздел «Условия использования»" to "“Terms of Use” section",
     "Старый дизайн" to "Old design",
     "Новый дизайн в стиле Material 3 Expressive: тональные поверхности, сегментированные списки, плавающая панель и пружинная анимация" to "New Material 3 Expressive design: tonal surfaces, segmented lists, a floating toolbar and spring animations",
     "Темы красят всё приложение в свой оттенок, а не только акценты" to "Themes now tint the whole app, not just the accents",
