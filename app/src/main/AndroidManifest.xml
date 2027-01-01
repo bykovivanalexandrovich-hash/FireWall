@@ -9,6 +9,7 @@
         android:theme="@style/AppTheme"
         android:allowBackup="true">
         <activity android:name=".FireWallActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
