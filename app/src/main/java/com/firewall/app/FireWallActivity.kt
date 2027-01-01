@@ -88,6 +88,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import android.graphics.Matrix
+import android.media.ExifInterface
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
@@ -191,6 +197,9 @@ fun segShape(i: Int, n: Int): Shape {
 }
 fun sendBg(active: Boolean): Color = if (T.old) (if (active) T.pal[T.accent][0] else T.a1) else (if (active) T.prim else T.primC)
 fun sendFg(active: Boolean): Color = if (T.old) ON_FIRE else (if (active) T.onPrim else T.onPrimC)
+@Composable
+fun isWide(): Boolean = LocalConfiguration.current.screenWidthDp >= 600
+
 fun hslColor(h: Float, s: Float, l: Float): Color {
     val c = (1f - Math.abs(2f * l - 1f)) * s
     val hp = (h % 360f) / 60f
@@ -212,7 +221,7 @@ fun saveUi(sp: SharedPreferences) {
 }
 val ON_FIRE: Color get() = T.onFire
 
-const val APP_VERSION = "3.0"
+const val APP_VERSION = "3.1"
 
 object Lang { var en by mutableStateOf(false) }
 
@@ -295,7 +304,7 @@ val EN: Map<String, String> = mapOf(
     "Переписка" to "Messages",
     "Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Участники чата видят отметку о прочтении сообщений. Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт." to "Messages and lists of friends and groups are stored in the Firebase database connected to the app. Data is sent over a secure connection (HTTPS). Chat members can see read receipts. Only chat members can read a chat, but there is no end-to-end encryption: the database owner technically has access to it. Do not write passwords or bank card details in chats.",
     "Разрешения" to "Permissions",
-    "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты." to "The app uses the internet and the microphone: the microphone works only while you are recording a voice message. The app does not access your contacts, camera, location or files. Voice messages are stored in the same database as chats.",
+    "Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Фото вы выбираете сами через системную галерею, приложение не получает доступ к остальным файлам, контактам, камере и геолокации. Голосовые сообщения и фото хранятся в той же базе, что и чаты." to "The app uses the internet and the microphone: the microphone works only while you are recording a voice message. You choose photos yourself through the system gallery; the app has no access to your other files, contacts, camera or location. Voice messages and photos are stored in the same database as chats.",
     "Реклама и аналитика" to "Ads and analytics",
     "В приложении нет рекламы, трекеров и аналитики." to "The app has no ads, trackers or analytics.",
     "Удаление данных" to "Data deletion",
@@ -389,7 +398,10 @@ val EN: Map<String, String> = mapOf(
     "Старый дизайн" to "Old design",
     "Новый дизайн в стиле Material 3 Expressive: тональные поверхности, сегментированные списки, плавающая панель и пружинная анимация" to "New Material 3 Expressive design: tonal surfaces, segmented lists, a floating toolbar and spring animations",
     "Темы красят всё приложение в свой оттенок, а не только акценты" to "Themes now tint the whole app, not just the accents",
-    "Обои в чате с узорами в цвет темы" to "Chat wallpaper with patterns in the theme color"
+    "Обои в чате с узорами в цвет темы" to "Chat wallpaper with patterns in the theme color",
+    "Выберите чат" to "Choose a chat",
+    "Горизонтальный режим: список слева, чат справа" to "Landscape mode: list on the left, chat on the right",
+    "Отправка фото в чатах и группах" to "Sending photos in chats and groups"
 )
 
 fun L(s: String): String = if (Lang.en) (EN[s] ?: s) else s
@@ -405,7 +417,7 @@ object NS { var s by mutableStateOf(1) }
 fun netOk() { if (NS.s == 1 || NS.s == 3) NS.s = 2 }
 fun netFail() { NS.s = 3 }
 
-data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "", val v: String = "", val d: Int = 0, val fw: String = "", val e: Boolean = false)
+data class Msg(val k: String, val mine: Boolean, val t: String, val ts: Long, val n: String = "", val v: String = "", val d: Int = 0, val fw: String = "", val e: Boolean = false, val ph: String = "", val pw: Int = 0, val pt: Int = 0)
 
 data class Prof(val dn: String, val bio: String, val col: Int, val av: Long = 0)
 
@@ -567,8 +579,15 @@ object Net {
         api("PUT", rpath(peer) + "/" + uid, JSONObject.quote(key))
     }
 
+    fun sendPhoto(peer: String, data: ByteArray, w: Int, h: Int, fw: String = "") {
+        val id = "p" + System.currentTimeMillis() + (100..999).random()
+        val b64 = android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)
+        api("PUT", vpath(peer) + "/" + id, "\"" + b64 + "\"")
+        api("POST", mpath(peer), JSONObject().put("f", uid).put("fn", nick).put("t", "").put("ph", id).put("pw", w).put("pt", h).put("fw", fw).put("ts", System.currentTimeMillis()).toString())
+    }
+
     fun forward(m: Msg, from: String, to: String, who: String) {
-        if (m.v.isNotEmpty()) sendVoice(to, voice(from, m.v), m.d, who) else send(to, m.t, who)
+        if (m.ph.isNotEmpty()) sendPhoto(to, voice(from, m.ph), m.pw, m.pt, who) else if (m.v.isNotEmpty()) sendVoice(to, voice(from, m.v), m.d, who) else send(to, m.t, who)
     }
 
     fun editMsg(peer: String, k: String, t: String) {
@@ -579,6 +598,7 @@ object Net {
     fun deleteMsg(peer: String, m: Msg) {
         api("DELETE", mpath(peer) + "/" + m.k)
         if (m.v.isNotEmpty()) api("DELETE", vpath(peer) + "/" + m.v)
+        if (m.ph.isNotEmpty()) api("DELETE", vpath(peer) + "/" + m.ph)
     }
 
     fun hide(peer: String, k: String) { api("PUT", "users/$uid/hidden/${ck(peer)}/$k", "true") }
@@ -627,7 +647,7 @@ object Net {
         val o = JSONObject(r)
         return o.keys().asSequence().sorted().map {
             val x = o.getJSONObject(it)
-            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"), x.optString("v"), x.optInt("d"), x.optString("fw"), x.optBoolean("e"))
+            Msg(it, x.optString("f") == uid, x.optString("t"), x.optLong("ts"), x.optString("fn"), x.optString("v"), x.optInt("d"), x.optString("fw"), x.optBoolean("e"), x.optString("ph"), x.optInt("pw"), x.optInt("pt"))
         }.toList()
     }
 
@@ -636,21 +656,50 @@ object Net {
     }
 }
 
-fun loadAvatar(ctx: Context, uri: Uri): ByteArray? {
+fun decodeScaled(ctx: Context, uri: Uri, maxSide: Int): Bitmap? {
     try {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        if (o.outWidth <= 0) return null
         var sample = 1
-        while (o.outWidth / (sample * 2) >= 320 && o.outHeight / (sample * 2) >= 320) sample *= 2
+        while (maxOf(o.outWidth, o.outHeight) / (sample * 2) >= maxSide) sample *= 2
         val o2 = BitmapFactory.Options().apply { inSampleSize = sample }
-        val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) } ?: return null
+        var bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o2) } ?: return null
+        val orient = try {
+            ctx.contentResolver.openInputStream(uri)?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) } ?: 1
+        } catch (e: Exception) { 1 }
+        val rot = when (orient) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (rot != 0f) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rot) }, true)
+        val k = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+        if (k < 1f) bmp = Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true)
+        return bmp
+    } catch (e: Exception) { return null }
+}
+
+fun loadPhoto(ctx: Context, uri: Uri): Triple<ByteArray, Int, Int>? {
+    val b = decodeScaled(ctx, uri, 1024) ?: return null
+    return try {
+        val bo = ByteArrayOutputStream()
+        b.compress(Bitmap.CompressFormat.JPEG, 72, bo)
+        Triple(bo.toByteArray(), b.width, b.height)
+    } catch (e: Exception) { null }
+}
+
+fun loadAvatar(ctx: Context, uri: Uri): ByteArray? {
+    val bmp = decodeScaled(ctx, uri, 480) ?: return null
+    return try {
         val side = minOf(bmp.width, bmp.height)
         val sq = Bitmap.createBitmap(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side)
         val out = Bitmap.createScaledBitmap(sq, 160, 160, true)
         val bo = ByteArrayOutputStream()
         out.compress(Bitmap.CompressFormat.JPEG, 80, bo)
-        return bo.toByteArray()
-    } catch (e: Exception) { return null }
+        bo.toByteArray()
+    } catch (e: Exception) { null }
 }
 
 fun clean(s: String) = s.lowercase().filter { it in 'a'..'z' || it in 'а'..'я' || it == 'ё' || it in '0'..'9' || it == '_' }.take(20)
@@ -735,7 +784,7 @@ fun Head(t: String, onBack: () -> Unit, ava: Boolean = false, group: Boolean = f
         .then(if (hz != null) Modifier.hazeChild(state = hz, shape = RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(T.glass.copy(alpha = 0.3f)) else Modifier.clip(RoundedCornerShape(26.dp)).background(T.glass))
         .border(1.dp, T.glassLine, RoundedCornerShape(26.dp)) else Modifier) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeadBtn("back", onBack)
+            if (!(isWide() && ava)) HeadBtn("back", onBack)
             if (ava) { Ava(Modifier.width(40.dp).then(if (onInfo != null) Modifier.press(onInfo) else Modifier), group, avFill, avImg); Spacer(Modifier.width(10.dp)) }
             Text(t, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = T.txt, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (onExit != null) {
@@ -794,7 +843,8 @@ fun Login(onDone: () -> Unit) {
             busy = false
         }
     }
-    Column(Modifier.fillMaxSize().background(T.bg).padding(28.dp), verticalArrangement = Arrangement.Center) {
+    Box(Modifier.fillMaxSize().background(T.bg), contentAlignment = Alignment.Center) {
+    Column(Modifier.widthIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.Center) {
         Text("FireWall", color = T.a1, fontSize = 52.sp, fontFamily = WIDE)
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth().then(if (T.old) Modifier.clip(RoundedCornerShape(22.dp)).border(4.dp, T.ink, RoundedCornerShape(22.dp)) else Modifier.clip(CircleShape).background(T.other).padding(4.dp))) {
@@ -815,16 +865,17 @@ fun Login(onDone: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         Text(msg, color = T.muted)
     }
+    }
 }
 
 @Composable
 fun Main(sp: SharedPreferences) {
     var contacts by remember { mutableStateOf(mapOf<String, String>()) }
     var groups by remember { mutableStateOf(mapOf<String, String>()) }
-    var chat by remember { mutableStateOf<String?>(null) }
-    var shownChat by remember { mutableStateOf("") }
-    var sheet by remember { mutableStateOf<String?>(null) }
-    var shownSheet by remember { mutableStateOf("") }
+    var chat by rememberSaveable { mutableStateOf<String?>(null) }
+    var shownChat by rememberSaveable { mutableStateOf("") }
+    var sheet by rememberSaveable { mutableStateOf<String?>(null) }
+    var shownSheet by rememberSaveable { mutableStateOf("") }
     val names = contacts.mapValues { PS.map[it.key]?.dn?.ifBlank { null } ?: it.value } + groups.mapKeys { "g:" + it.key }
     val sc = rememberCoroutineScope()
     fun refresh() { sc.launch { try { contacts = withContext(Dispatchers.IO) { Net.contacts() }; groups = withContext(Dispatchers.IO) { Net.groups() }; Blk.set = withContext(Dispatchers.IO) { Net.blocked() }; Clr.map = withContext(Dispatchers.IO) { Net.cleared() }; netOk() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() } } }
@@ -849,13 +900,31 @@ fun Main(sp: SharedPreferences) {
     }
     BackHandler(chat != null || sheet != null) { if (chat != null) chat = null else sheet = null }
     val block = Modifier.fillMaxSize().background(T.bg).pointerInput(Unit) { detectTapGestures { } }
+    val wide = isWide()
     Box(Modifier.fillMaxSize().background(T.bg)) {
-        Home(names, { shownChat = it; chat = it }, { shownSheet = it; sheet = it })
-        AnimatedVisibility(sheet != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-            Column(block) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }, { shownSheet = it; sheet = it }) }
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(0.38f).fillMaxHeight()) { Home(names, { shownChat = it; chat = it }, { shownSheet = it; sheet = it }) }
+                if (T.old) Box(Modifier.width(4.dp).fillMaxHeight().background(T.ink))
+                Column(Modifier.weight(0.62f).fillMaxHeight().imePadding()) {
+                    val id = chat
+                    if (id != null) Chat(id, names[id] ?: "", { chat = null }, { chat = null; refresh() }, contacts[id] ?: "", names)
+                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (!T.old) ChatWallpaper()
+                        Text(L("Выберите чат"), color = T.muted)
+                    }
+                }
+            }
+        } else {
+            Home(names, { shownChat = it; chat = it }, { shownSheet = it; sheet = it })
+            AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
+                Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }, contacts[shownChat] ?: "", names) }
+            }
         }
-        AnimatedVisibility(chat != null, enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
-            Column(block.imePadding()) { Chat(shownChat, names[shownChat] ?: "", { chat = null }, { chat = null; refresh() }, contacts[shownChat] ?: "", names) }
+        AnimatedVisibility(sheet != null, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            Box(block, contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 640.dp).fillMaxHeight()) { Sheet(shownSheet, sp, contacts, { sheet = null }, { refresh(); sheet = null }, { shownSheet = it; sheet = it }) }
+            }
         }
         NetBadge(Modifier.align(Alignment.TopEnd).padding(top = 11.dp, end = 62.dp)) { NS.s = 1; refresh() }
     }
@@ -869,7 +938,7 @@ fun Home(contacts: Map<String, String>, openChat: (String) -> Unit, openSheet: (
     var menu by remember { mutableStateOf(false) }
     val dens = LocalDensity.current
     val hz = remember { HazeState() }
-    val list = T.listMode
+    val list = T.listMode || isWide()
     val gap = if (T.old) 4.dp else 8.dp
     val bias by animateFloatAsState(if (list) 0f else -1f, spring(dampingRatio = 0.8f, stiffness = 220f), label = "capx")
     val sz by animateDpAsState(if (list) 52.dp else 66.dp, animationSpec = spring(dampingRatio = 0.8f, stiffness = 260f), label = "capsz")
@@ -1094,6 +1163,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
         "log" -> {
             Head(L("Логи обновлений"), onClose)
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                LogBlock("3.1", listOf(L("Горизонтальный режим: список слева, чат справа"), L("Отправка фото в чатах и группах")))
                 LogBlock("3.0", listOf(L("Новый дизайн в стиле Material 3 Expressive: тональные поверхности, сегментированные списки, плавающая панель и пружинная анимация"), L("Темы красят всё приложение в свой оттенок, а не только акценты"), L("Обои в чате с узорами в цвет темы")))
                 LogBlock("2.11", listOf(L("Раздел «Условия использования»")))
                 LogBlock("2.10", listOf(L("Смена языка приложения: русский и английский")))
@@ -1116,7 +1186,7 @@ fun Sheet(kind: String, sp: SharedPreferences, contacts: Map<String, String>, on
             Column(Modifier.verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 PrivacyBlock(L("Аккаунт"), L("Мы храним ник и технический идентификатор аккаунта. Пароль обрабатывает сервис Firebase Authentication. Приложение не хранит пароль: на телефоне остаётся только токен входа, он удаляется при выходе из профиля. Ник видят другие пользователи, которые ищут вас по нему. Имя, описание, цвет и фото профиля видят ваши друзья. Фото хранится в сжатом виде в той же базе."))
                 PrivacyBlock(L("Переписка"), L("Сообщения, списки друзей и групп хранятся в базе Firebase, подключённой к приложению. Передача идёт по защищённому соединению (HTTPS). Участники чата видят отметку о прочтении сообщений. Читать чат могут только его участники, но сквозного шифрования нет: владелец базы технически имеет к ней доступ. Не пишите в чатах пароли и данные банковских карт."))
-                PrivacyBlock(L("Разрешения"), L("Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Приложение не обращается к контактам, камере, геолокации и файлам телефона. Голосовые сообщения хранятся в той же базе, что и чаты."))
+                PrivacyBlock(L("Разрешения"), L("Приложение использует интернет и микрофон: микрофон работает только пока вы записываете голосовое сообщение. Фото вы выбираете сами через системную галерею, приложение не получает доступ к остальным файлам, контактам, камере и геолокации. Голосовые сообщения и фото хранятся в той же базе, что и чаты."))
                 PrivacyBlock(L("Реклама и аналитика"), L("В приложении нет рекламы, трекеров и аналитики."))
                 PrivacyBlock(L("Удаление данных"), L("Выход из профиля стирает данные входа с этого телефона. Полное удаление аккаунта и сообщений пока недоступно, оно появится в одном из следующих обновлений."))
                 PrivacyBlock(L("Изменения"), L("Этот текст может меняться вместе с приложением. Версия ") + APP_VERSION + ".")
@@ -1241,7 +1311,7 @@ fun Bubble(m: Msg, peer: String, reads: Map<String, String>, onLong: (Msg) -> Un
     LaunchedEffect(Unit) { a.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = 400f)) }
     Box(Modifier.fillMaxWidth().padding(vertical = 3.dp, horizontal = 14.dp),
         contentAlignment = if (m.mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        Column(Modifier.widthIn(max = 290.dp)
+        Column(Modifier.widthIn(max = if (isWide()) 420.dp else 290.dp)
             .graphicsLayer { scaleX = a.value; scaleY = a.value; alpha = ((a.value - 0.8f) * 5f).coerceIn(0f, 1f) }
             .clip(bubbleShape(m.mine))
             .background(if (m.mine) T.fire else SolidColor(if (T.gBub) T.glass else T.other))
@@ -1250,7 +1320,7 @@ fun Bubble(m: Msg, peer: String, reads: Map<String, String>, onLong: (Msg) -> Un
             .padding(horizontal = 12.dp, vertical = 8.dp)) {
             if (!m.mine && m.n.isNotEmpty()) Text(m.n, color = T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
             if (m.fw.isNotEmpty()) Text(L("Переслано от ") + m.fw, color = if (m.mine) ON_FIRE else T.a1, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            if (m.v.isNotEmpty()) VoiceRow(m, peer) else Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
+            if (m.ph.isNotEmpty()) PhotoRow(m, peer) else if (m.v.isNotEmpty()) VoiceRow(m, peer) else Text(m.t, color = if (m.mine) ON_FIRE else T.txt, fontWeight = if (m.mine) FontWeight.Bold else FontWeight.Medium)
             Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 val mc = (if (m.mine) ON_FIRE else T.txt).copy(alpha = 0.6f)
                 if (m.e) Text(L("изменено  "), color = mc, fontSize = 10.sp)
@@ -1312,6 +1382,15 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
         }
     }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) recording = rec.start() }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sc.launch {
+            NS.s = 1
+            try {
+                val r = withContext(Dispatchers.IO) { loadPhoto(ctx, uri)?.also { Net.sendPhoto(peer, it.first, it.second, it.third) } }
+                if (r != null) netOk() else netFail()
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; netFail() }
+        }
+    }
     fun startRec() {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recording = rec.start()
         else permLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -1395,7 +1474,7 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
     sel?.let { m ->
         Dialog(onDismissRequest = { sel = null }) {
             Column(Modifier.card().padding(8.dp)) {
-                if (m.mine && m.v.isEmpty()) MenuItem("edit", L("Редактировать")) { sel = null; editText = m.t; editing = m }
+                if (m.mine && m.v.isEmpty() && m.ph.isEmpty()) MenuItem("edit", L("Редактировать")) { sel = null; editText = m.t; editing = m }
                 MenuItem("forward", L("Переслать")) { sel = null; fwdMsg = m }
                 MenuItem("trash", L("Удалить у себя")) {
                     sel = null; hidden = hidden + m.k
@@ -1494,11 +1573,11 @@ fun ColumnScope.Chat(peer: String, name: String, onBack: () -> Unit, onLeave: ()
             }
         }
         if (T.fHead) Box(Modifier.align(Alignment.TopCenter)) { Head(name, onBack, true, isG, exit, true, hz, avF, info, PS.imgs[peer], if (isG) L("Выйти") else L("Удалить")) }
-        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }) }
+        if (T.fInput) Box(Modifier.align(Alignment.BottomCenter)) { InputBar(txt, { txt = it }, ::send, true, hz, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }, onPhoto = { photoPicker.launch("image/*") }) }
     }
     if (!T.fInput) {
         if (T.old) Box(Modifier.fillMaxWidth().height(4.dp).background(T.ink))
-        if (blocked) BlockedBar { toggleBlock() } else InputBar(txt, { txt = it }, ::send, false, null, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) })
+        if (blocked) BlockedBar { toggleBlock() } else InputBar(txt, { txt = it }, ::send, false, null, recording, secs, ::startRec, { finishRec(false) }, { finishRec(true) }, onPhoto = { photoPicker.launch("image/*") })
     }
 }
 
@@ -1582,7 +1661,7 @@ fun MenuItem(icon: String, label: String, onClick: () -> Unit) {
 
 @Composable
 fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Boolean, hz: HazeState? = null,
-             recording: Boolean = false, secs: Int = 0, onMic: () -> Unit = {}, onCancelRec: () -> Unit = {}, onSendRec: () -> Unit = {}) {
+             recording: Boolean = false, secs: Int = 0, onMic: () -> Unit = {}, onCancelRec: () -> Unit = {}, onSendRec: () -> Unit = {}, onPhoto: () -> Unit = {}) {
     val active = txt.isNotBlank()
     val shape = RoundedCornerShape(28.dp)
     val pulse by rememberInfiniteTransition(label = "rec").animateFloat(0.3f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "p")
@@ -1599,6 +1678,8 @@ fun InputBar(txt: String, onTxt: (String) -> Unit, onSend: () -> Unit, float: Bo
                 Ic("send", ON_FIRE, Modifier.size(24.dp))
             }
         } else {
+            Box(Modifier.size(46.dp).press(onPhoto).clip(CircleShape).background(T.other).bdr(3.dp, CircleShape), contentAlignment = Alignment.Center) { Ic("image", T.muted, Modifier.size(24.dp)) }
+            Spacer(Modifier.width(8.dp))
             Field(txt, onTxt, L("Сообщение"), Modifier.weight(1f), onSend, false, float)
             Spacer(Modifier.width(10.dp))
             Box(Modifier.size(48.dp).press { if (active) onSend() else onMic() }.clip(CircleShape).background(sendBg(active)).bdr(3.dp, CircleShape), contentAlignment = Alignment.Center) {
@@ -1788,6 +1869,7 @@ fun Ic(kind: String, color: Color, mod: Modifier = Modifier) {
             "clear" -> { line(4f, 7f, 20f, 7f); line(4f, 12f, 14f, 12f); line(4f, 17f, 9f, 17f); line(16f, 15f, 21f, 20f); line(21f, 15f, 16f, 20f) }
             "edit" -> { line(5.5f, 18.5f, 17.5f, 6.5f, 3.4f * k); line(4f, 21f, 12f, 21f) }
             "forward" -> { poly(14f, 5.5f, 20.5f, 12f, 14f, 18.5f); line(20f, 12f, 4f, 12f) }
+            "image" -> { drawRoundRect(color, pt(3f, 4f), Size(18f * k, 16f * k), CornerRadius(3f * k), style = Stroke(w)); drawCircle(color, 1.8f * k, pt(8f, 9f)); poly(3.5f, 18f, 9f, 12.5f, 13f, 16f, 15.5f, 13.5f, 20.5f, 18f) }
             "check2" -> { poly(2f, 12.5f, 7f, 17.5f, 16f, 7f, sw = 3f * k); poly(8f, 14f, 12f, 17.5f, 21f, 7f, sw = 3f * k) }
         }
     }
@@ -1945,6 +2027,51 @@ fun DrawScope.drawDoodle(kind: Int, c: Offset, r: Float, color: Color, w: Float)
         else -> {
             p.moveTo(c.x + r * 0.2f, c.y - r); p.lineTo(c.x - r * 0.5f, c.y + r * 0.1f); p.lineTo(c.x + r * 0.1f, c.y + r * 0.1f); p.lineTo(c.x - r * 0.2f, c.y + r)
             drawPath(p, color, style = st)
+        }
+    }
+}
+
+object PC { val map = HashMap<String, ImageBitmap>() }
+
+@Composable
+fun PhotoRow(m: Msg, peer: String) {
+    val ctx = LocalContext.current
+    var bmp by remember(m.ph) { mutableStateOf(PC.map[m.ph]) }
+    var open by remember(m.ph) { mutableStateOf(false) }
+    LaunchedEffect(m.ph) {
+        if (bmp == null) {
+            try {
+                val f = File(ctx.cacheDir, m.ph + ".jpg")
+                val b = withContext(Dispatchers.IO) {
+                    if (!f.exists()) f.writeBytes(Net.voice(peer, m.ph))
+                    val d = BitmapFactory.decodeFile(f.absolutePath)
+                    if (d == null) f.delete()
+                    d
+                }
+                if (b != null) { val ib = b.asImageBitmap(); PC.map[m.ph] = ib; bmp = ib }
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
+    }
+    val ratio = if (m.pw > 0 && m.pt > 0) (m.pw.toFloat() / m.pt).coerceIn(0.6f, 1.8f) else 1f
+    Box(Modifier.width(240.dp).aspectRatio(ratio).clip(RoundedCornerShape(16.dp)).background(T.tile).press { if (bmp != null) open = true }, contentAlignment = Alignment.Center) {
+        val b = bmp
+        if (b != null) Image(bitmap = b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        else Ic("image", T.muted, Modifier.size(36.dp))
+    }
+    if (open) bmp?.let { b -> PhotoViewer(b) { open = false } }
+}
+
+@Composable
+fun PhotoViewer(b: ImageBitmap, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        var scale by remember { mutableStateOf(1f) }
+        var off by remember { mutableStateOf(Offset.Zero) }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.92f))
+            .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
+            .pointerInput(Unit) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, 5f); off = if (scale > 1f) off + pan else Offset.Zero } },
+            contentAlignment = Alignment.Center) {
+            Image(bitmap = b, contentDescription = null, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = off.x; translationY = off.y })
         }
     }
 }
